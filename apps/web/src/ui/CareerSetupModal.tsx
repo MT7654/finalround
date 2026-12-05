@@ -226,7 +226,7 @@ export const CareerSetupModal: React.FC = () => {
     >
       <div
         className="modal-window p5-modal"
-        style={{ width: 'min(860px, 100%)' }}
+        style={{ width: 'min(960px, 100%)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header with Persona 5 crimson slash */}
@@ -290,205 +290,217 @@ export const CareerSetupModal: React.FC = () => {
             </div>
           )}
 
-          {/* ==================== STEP 1 ==================== */}
+          {/* ==================== STEP 1 (ZERO-SCROLL 2-COLUMN LAYOUT) ==================== */}
           {step === 1 && (
-            <>
-              <div
-                style={{
-                  padding: '0.75rem 0.9rem',
-                  borderLeft: '3px solid var(--brass)',
-                  background: 'rgba(212, 162, 76, 0.08)',
-                  fontSize: '0.8rem',
-                  color: 'var(--text-secondary)',
-                  lineHeight: 1.5,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--brass-bright)', fontWeight: 700, marginBottom: '0.2rem' }}>
-                  <ShieldCheck size={14} /> Privacy &amp; Simulation Notice
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0, 1.35fr) minmax(260px, 1fr)',
+                gap: '1rem',
+                alignItems: 'stretch',
+              }}
+            >
+              {/* Left Column: Samples + Job Description Textarea */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="label-muted">SAMPLES:</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => handleLoadSample('ux')}
+                  >
+                    <FileText size={13} /> UX Designer
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => handleLoadSample('procurement')}
+                  >
+                    <Briefcase size={13} /> Procurement Manager
+                  </button>
                 </div>
-                Fictional practice simulation — not an employer screening tool. Paste plain text
-                from a job posting (50–20,000 chars); redact confidential details if you wish. Text
-                is sent to Google Gemini to build your private rehearsal.
-              </div>
 
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                <span className="label-muted">QUICK SAMPLES:</span>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => handleLoadSample('ux')}
-                >
-                  <FileText size={13} /> Load Sample: UX Designer
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => handleLoadSample('procurement')}
-                >
-                  <Briefcase size={13} /> Load Sample: Procurement Manager
-                </button>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                  <label htmlFor="career-job-text" className="label-muted">
-                    JOB POSTING TEXT (REQUIRED · 50–20,000 CHARS)
-                  </label>
-                  <span
-                    className="mono"
+                <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
+                    <label htmlFor="career-job-text" className="label-muted">
+                      JOB POSTING TEXT (50–20,000 CHARS)
+                    </label>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: '0.7rem',
+                        color: charCount >= 50 && charCount <= 20000 ? '#6ee7b7' : 'var(--text-muted)',
+                      }}
+                    >
+                      {charCount.toLocaleString()} / 20,000
+                    </span>
+                  </div>
+                  <textarea
+                    id="career-job-text"
+                    rows={10}
+                    value={jobText}
+                    onChange={(e) => setJobText(e.target.value)}
+                    placeholder="Paste the job description, responsibilities, and qualifications here..."
                     style={{
-                      fontSize: '0.72rem',
-                      color: charCount >= 50 && charCount <= 20000 ? '#6ee7b7' : 'var(--text-muted)',
+                      width: '100%',
+                      flex: 1,
+                      minHeight: '220px',
+                      padding: '0.65rem 0.8rem',
+                      borderRadius: 'var(--radius-xs)',
+                      border: '1px solid var(--border-strong)',
+                      background: '#0b0d11',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.82rem',
+                      lineHeight: 1.45,
+                      resize: 'none',
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Right Column: Privacy, Optional Metadata, Check-In & Consent */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', justifyContent: 'space-between' }}>
+                <div
+                  style={{
+                    padding: '0.55rem 0.72rem',
+                    borderLeft: '3px solid var(--brass)',
+                    background: 'rgba(212, 162, 76, 0.08)',
+                    fontSize: '0.74rem',
+                    color: 'var(--text-secondary)',
+                    lineHeight: 1.4,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--brass-bright)', fontWeight: 700, marginBottom: '0.15rem' }}>
+                    <ShieldCheck size={13} /> Private Practice Simulation
+                  </div>
+                  Not an employer screening tool. Text is sent to Google Gemini only to build your private rehearsal.
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <div>
+                    <label htmlFor="career-role" className="label-muted" style={{ display: 'block', marginBottom: '0.18rem' }}>
+                      ROLE TITLE (OPTIONAL)
+                    </label>
+                    <input
+                      id="career-role"
+                      type="text"
+                      value={roleTitle}
+                      onChange={(e) => setRoleTitle(e.target.value)}
+                      placeholder="e.g. Product Designer"
+                      className="p5-field-input"
+                    />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.85fr', gap: '0.45rem' }}>
+                    <div>
+                      <label htmlFor="career-company" className="label-muted" style={{ display: 'block', marginBottom: '0.18rem' }}>
+                        COMPANY (OPTIONAL)
+                      </label>
+                      <input
+                        id="career-company"
+                        type="text"
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        placeholder="e.g. Northstar Labs"
+                        className="p5-field-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="career-seniority" className="label-muted" style={{ display: 'block', marginBottom: '0.18rem' }}>
+                        SENIORITY
+                      </label>
+                      <input
+                        id="career-seniority"
+                        type="text"
+                        value={seniority}
+                        onChange={(e) => setSeniority(e.target.value)}
+                        placeholder="Mid / Senior"
+                        className="p5-field-input"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact Optional Nervousness Check-In */}
+                <div
+                  style={{
+                    padding: '0.55rem 0.72rem',
+                    borderRadius: 'var(--radius-xs)',
+                    border: '1px solid var(--border-hairline)',
+                    background: 'rgba(22, 24, 29, 0.72)',
+                  }}
+                >
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      cursor: 'pointer',
+                      fontSize: '0.76rem',
                     }}
                   >
-                    {charCount.toLocaleString()} / 20,000
-                  </span>
-                </div>
-                <textarea
-                  id="career-job-text"
-                  rows={7}
-                  value={jobText}
-                  onChange={(e) => setJobText(e.target.value)}
-                  placeholder="Paste the job description, responsibilities, and qualifications here..."
-                  style={{
-                    width: '100%',
-                    padding: '0.7rem 0.85rem',
-                    borderRadius: 'var(--radius-xs)',
-                    border: '1px solid var(--border-strong)',
-                    background: '#0b0d11',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.84rem',
-                    lineHeight: 1.5,
-                    resize: 'vertical',
-                  }}
-                />
-              </div>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <HeartHandshake size={14} color="#5eead4" />
+                      <strong>Nervousness check-in</strong> (optional)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={includeNervousness}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setIncludeNervousness(next);
+                        setPreNervousness(next ? (preNervousness ?? 6) : null);
+                      }}
+                      style={{ width: 15, height: 15, accentColor: '#ff2a2a' }}
+                    />
+                  </label>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.65rem' }}>
-                <div>
-                  <label htmlFor="career-role" className="label-muted" style={{ display: 'block', marginBottom: '0.25rem' }}>
-                    ROLE TITLE (OPTIONAL)
-                  </label>
-                  <input
-                    id="career-role"
-                    type="text"
-                    value={roleTitle}
-                    onChange={(e) => setRoleTitle(e.target.value)}
-                    placeholder="e.g. Product Designer"
-                    className="p5-field-input"
-                  />
+                  {includeNervousness && (
+                    <div style={{ marginTop: '0.4rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', marginBottom: '0.15rem' }}>
+                        <span className="mono">0 · Calm</span>
+                        <span className="mono" style={{ color: 'var(--brass-bright)', fontWeight: 700 }}>
+                          {preNervousness ?? 6} / 10
+                        </span>
+                        <span className="mono">10 · Nervous</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={10}
+                        step={1}
+                        value={preNervousness ?? 6}
+                        onChange={(e) => setPreNervousness(Number(e.target.value))}
+                        style={{ width: '100%', accentColor: '#ff2a2a' }}
+                        aria-label="Pre-interview nervousness level from 0 to 10"
+                      />
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label htmlFor="career-company" className="label-muted" style={{ display: 'block', marginBottom: '0.25rem' }}>
-                    COMPANY (OPTIONAL)
-                  </label>
-                  <input
-                    id="career-company"
-                    type="text"
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. Northstar Labs"
-                    className="p5-field-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="career-seniority" className="label-muted" style={{ display: 'block', marginBottom: '0.25rem' }}>
-                    SENIORITY (OPTIONAL)
-                  </label>
-                  <input
-                    id="career-seniority"
-                    type="text"
-                    value={seniority}
-                    onChange={(e) => setSeniority(e.target.value)}
-                    placeholder="e.g. Mid / Senior"
-                    className="p5-field-input"
-                  />
-                </div>
-              </div>
 
-              {/* Optional skippable Nervousness Check-In */}
-              <div
-                style={{
-                  padding: '0.75rem 0.9rem',
-                  borderRadius: 'var(--radius-xs)',
-                  border: '1px solid var(--border-hairline)',
-                  background: 'rgba(22, 24, 29, 0.72)',
-                }}
-              >
                 <label
                   style={{
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.6rem',
+                    alignItems: 'flex-start',
+                    gap: '0.5rem',
+                    fontSize: '0.75rem',
+                    color: 'var(--text-primary)',
+                    lineHeight: 1.38,
                     cursor: 'pointer',
-                    fontSize: '0.82rem',
                   }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                    <HeartHandshake size={15} color="#5eead4" />
-                    <strong>Optional Check-In:</strong> How nervous do you feel about this interview right now?
-                  </span>
                   <input
                     type="checkbox"
-                    checked={includeNervousness}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setIncludeNervousness(next);
-                      setPreNervousness(next ? (preNervousness ?? 6) : null);
-                    }}
-                    style={{ width: 16, height: 16, accentColor: '#ff2a2a' }}
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                    style={{ marginTop: '0.12rem', width: 15, height: 15, flexShrink: 0, accentColor: '#ff2a2a' }}
                   />
+                  <span>
+                    I consent to sending this job description text to Google Gemini to generate my private practice rehearsal.
+                  </span>
                 </label>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Private — never affects your score. Helps track your confidence before &amp; after practice.
-                </div>
-
-                {includeNervousness && (
-                  <div style={{ marginTop: '0.6rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', marginBottom: '0.2rem' }}>
-                      <span className="mono">0 · Calm</span>
-                      <span className="mono" style={{ color: 'var(--brass-bright)', fontWeight: 700 }}>
-                        {preNervousness ?? 6} / 10
-                      </span>
-                      <span className="mono">10 · Very Nervous</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={10}
-                      step={1}
-                      value={preNervousness ?? 6}
-                      onChange={(e) => setPreNervousness(Number(e.target.value))}
-                      style={{ width: '100%', accentColor: '#ff2a2a' }}
-                      aria-label="Pre-interview nervousness level from 0 to 10"
-                    />
-                  </div>
-                )}
               </div>
-
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '0.55rem',
-                  fontSize: '0.8rem',
-                  color: 'var(--text-primary)',
-                  cursor: 'pointer',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
-                  style={{ marginTop: '0.15rem', width: 16, height: 16, accentColor: '#ff2a2a' }}
-                />
-                <span>
-                  I understand this is a private practice simulation and consent to sending this
-                  pasted text to Google Gemini to generate my editable rehearsal profile.
-                </span>
-              </label>
-            </>
+            </div>
           )}
 
           {/* ==================== STEP 2 (INLINE OPTIONAL EDITOR) ==================== */}

@@ -1928,7 +1928,7 @@ textarea:focus-visible,
 /* --- Live Voice-Only Console & Career Loading Bar --- */
 
 .p5-voice-console {
-  width: min(680px, 100%);
+  width: min(560px, 100%);
   display: flex;
   align-items: center;
   justify-content: space-between;

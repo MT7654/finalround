@@ -775,7 +775,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
 
     stopEncounterClock();
+    get().connectLive(encounterId);
+
     const startTs = Date.now();
+    let autoEnding = false;
     encounterClockInterval = window.setInterval(() => {
       const st = get().runState;
       const encId = st?.currentEncounter;
@@ -788,10 +791,36 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         stopEncounterClock();
         return;
       }
-      set({ deadlineElapsedMs: Date.now() - startTs });
-    }, 500);
 
-    get().connectLive(encounterId);
+      const elapsed = Date.now() - startTs;
+      const budget = enc.timeBudgetMs ?? BOSSES[encId].timeBudgetMs;
+      set({ deadlineElapsedMs: Math.min(elapsed, budget) });
+
+      // Check boss-specific early termination (Mr. Deadline completely loses patience)
+      const deadlineOutOfPatience =
+        encId === 'deadline' && (enc.npcs.deadline?.impatience ?? 0) >= 98;
+
+      // Auto-end ALL 3 interviews cleanly when countdown reaches 00:00 (or impatience hits 98+)
+      if (!autoEnding && (elapsed >= budget || deadlineOutOfPatience)) {
+        autoEnding = true;
+        stopEncounterClock();
+        const activeBoss = BOSSES[encId];
+        const tagline = deadlineOutOfPatience
+          ? 'OUT OF PATIENCE!'
+          : encId === 'deadline'
+          ? 'FLOOR 20 — DOORS OPEN!'
+          : encId === 'doubtfire'
+          ? "TIME'S UP — VERDICT!"
+          : "TIME'S UP — FINAL VOTE!";
+        get().triggerCutIn({
+          speakerId: enc.activeSpeakerId ?? encId,
+          speakerName: activeBoss.name,
+          tagline,
+          tone: deadlineOutOfPatience ? 'danger' : 'warning',
+        });
+        void get().finishEncounter();
+      }
+    }, 250);
   },
 
   connectLive: (encounterId) => {
@@ -1119,7 +1148,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   disconnectLive: () => {
     stopSpeakingTimers();
-    stopEncounterClock();
     audioEngine.stopCapture(false);
     audioEngine.flushPlayback();
     if (ws) {
@@ -1194,6 +1222,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   finishEncounter: async () => {
+    stopEncounterClock();
     const runState = get().runState;
     const encounterId = runState?.currentEncounter;
     if (!encounterId) return;
@@ -1219,6 +1248,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const encounterId = get().runState?.currentEncounter;
     if (!encounterId) return;
     stopReviewPolling();
+    stopEncounterClock();
     get().disconnectLive();
     set({ reviewJob: null, captions: [], deadlineElapsedMs: 0, speakingMs: 0, postNervousness: null });
     const updated = await get().dispatchEvent('RETRY_ENCOUNTER', {}, encounterId);
@@ -1241,11 +1271,51 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ],
       });
       get().connectLive(encounterId);
+      const retryStartTs = Date.now();
+      let retryAutoEnding = false;
+      encounterClockInterval = window.setInterval(() => {
+        const st = get().runState;
+        const encId = st?.currentEncounter;
+        if (!st || !encId) {
+          stopEncounterClock();
+          return;
+        }
+        const enc = st.encounters[encId];
+        if (!enc || enc.stage === 'passed' || enc.stage === 'retry') {
+          stopEncounterClock();
+          return;
+        }
+        const elapsed = Date.now() - retryStartTs;
+        const budget = enc.timeBudgetMs ?? BOSSES[encId].timeBudgetMs;
+        set({ deadlineElapsedMs: Math.min(elapsed, budget) });
+
+        const deadlineOutOfPatience =
+          encId === 'deadline' && (enc.npcs.deadline?.impatience ?? 0) >= 98;
+        if (!retryAutoEnding && (elapsed >= budget || deadlineOutOfPatience)) {
+          retryAutoEnding = true;
+          stopEncounterClock();
+          const activeBoss = BOSSES[encId];
+          get().triggerCutIn({
+            speakerId: enc.activeSpeakerId ?? encId,
+            speakerName: activeBoss.name,
+            tagline: deadlineOutOfPatience
+              ? 'OUT OF PATIENCE!'
+              : encId === 'deadline'
+              ? 'FLOOR 20 — DOORS OPEN!'
+              : encId === 'doubtfire'
+              ? "TIME'S UP — VERDICT!"
+              : "TIME'S UP — FINAL VOTE!",
+            tone: deadlineOutOfPatience ? 'danger' : 'warning',
+          });
+          void get().finishEncounter();
+        }
+      }, 250);
     }
   },
 
   returnToLobby: async () => {
     stopReviewPolling();
+    stopEncounterClock();
     get().disconnectLive();
     set({ reviewJob: null, captions: [], deadlineElapsedMs: 0, speakingMs: 0 });
     await get().dispatchEvent('RETURN_TO_LOBBY', {});
