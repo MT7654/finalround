@@ -112,9 +112,8 @@ export const CareerSetupModal: React.FC = () => {
 
   useEffect(() => {
     if (!careerSetupOpen) return;
-    if (careerPlan && careerProfile?.userConfirmed) {
-      setStep(3);
-    } else if (careerProfile) {
+    setShowProfileEditor(false);
+    if (careerPlan && careerProfile) {
       setStep(2);
     } else {
       setStep(1);

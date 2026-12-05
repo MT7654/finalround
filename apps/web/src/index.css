@@ -806,7 +806,7 @@ textarea:focus-visible,
 
 .challenge-dock {
   width: 296px;
-  max-height: calc(100vh - 255px);
+  max-height: calc(100vh - 280px);
   overflow-y: auto;
   border-radius: var(--radius-xs);
   padding: 0.78rem 0.85rem;
@@ -818,6 +818,10 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+}
+
+.challenge-dock > * {
+  flex-shrink: 0;
 }
 
 @media (max-width: 900px) {
@@ -1234,6 +1238,8 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   gap: 0.7rem;
+  max-width: min(560px, calc(100vw - 2rem));
+  word-break: break-word;
   padding: 0.5rem 0.9rem;
   border-radius: var(--radius-xs);
   background: rgba(127, 29, 29, 0.94);
@@ -1630,6 +1636,7 @@ textarea:focus-visible,
 .p5-warmup-preview {
   align-self: flex-start;
   margin-left: 118px;
+  margin-bottom: 1.35rem;
   padding: 0.24rem 0.68rem;
   background: rgba(13, 59, 70, 0.86);
   border-left: 3px solid var(--teal-bright);

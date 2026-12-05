@@ -21,7 +21,7 @@ export const DecisionsDebugDrawer: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
           <Activity size={18} color="var(--teal-bright)" />
           <div>
-            <div className="eyebrow">DECISIONS API TELEMETRY // [D]</div>
+            <div className="eyebrow">DECISIONS API TELEMETRY // [T]</div>
             <div style={{ fontSize: '0.95rem', fontWeight: 700 }}>
               Calibrated Evaluation Trace
             </div>

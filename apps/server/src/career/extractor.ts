@@ -187,20 +187,23 @@ function inferSeniority(text: string, hint?: JobProfile['seniority']): JobProfil
 
 function inferDomain(text: string): string {
   const lower = text.toLowerCase();
+  if (/\b(ux|ui|figma|wirefram|usability|accessibility|product design|user research)\b/.test(lower)) {
+    return 'Product Design';
+  }
+  if (/\b(procurement|vendor|supply chain|sourcing|rfp|freight|warehousing)\b/.test(lower)) {
+    return 'Procurement & Supply Chain';
+  }
   if (/\b(react|typescript|node|backend|frontend|full[- ]stack|api|distributed|cloud|kubernetes|software|engineer)\b/.test(lower)) {
     return 'Software Engineering';
   }
   if (/\b(machine learning|ai|llm|data scien|analytics|sql|python|model)\b/.test(lower)) {
     return 'Data & AI';
   }
-  if (/\b(product manager|roadmap|user research|prd|go-to-market|product strategy)\b/.test(lower)) {
+  if (/\b(product manager|roadmap|prd|go-to-market|product strategy)\b/.test(lower)) {
     return 'Product Management';
   }
   if (/\b(finance|accounting|fp&a|budget|audit|revenue|margin)\b/.test(lower)) {
     return 'Finance & Operations';
-  }
-  if (/\b(design|ux|ui|figma|prototype|accessibility)\b/.test(lower)) {
-    return 'Product Design';
   }
   if (/\b(sales|account executive|customer success|marketing|growth)\b/.test(lower)) {
     return 'Go-To-Market & Growth';

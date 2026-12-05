@@ -315,8 +315,13 @@ export function reduceRunState(prev: RunState, event: GameEvent): ReduceResult {
         return { state: prev, accepted: false, reason: 'unknown_artifact' };
       }
       // Server validates player actually discovered/owns this artifact
+      // In Career Mode, confirmed dossier exhibits from the active campaign are always available to project
       if (!next.discoveredArtifacts.includes(artifactId)) {
-        return { state: prev, accepted: false, reason: 'artifact_not_discovered' };
+        if (next.campaignType === 'career' && careerArtifact) {
+          next.discoveredArtifacts.push(artifactId);
+        } else {
+          return { state: prev, accepted: false, reason: 'artifact_not_discovered' };
+        }
       }
       const enc = next.encounters[encounterId];
       if (!enc.presentedArtifacts.includes(artifactId)) {

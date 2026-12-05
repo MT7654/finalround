@@ -888,7 +888,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     {latestCaption.isUser ? 'ALEX MORGAN' : latestCaption.speaker}
                   </div>
                   <div className="p5-dialogue-box">
-                    {prevCaption && (
+                    {prevCaption && prevCaption.text.trim() !== latestCaption.text.trim() && (
                       <div className="p5-dialogue-prev">
                         <strong>{prevCaption.speaker}:</strong> {prevCaption.text}
                       </div>

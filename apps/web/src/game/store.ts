@@ -638,11 +638,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   clearRunData: async () => {
     const runId = get().runState?.id ?? localStorage.getItem(STORAGE_RUN_ID);
     const token = get().sessionToken ?? localStorage.getItem(STORAGE_TOKEN);
+    const isCareerRun =
+      get().runState?.campaignType === 'career' || Boolean(get().careerProfile);
     get().disconnectLive();
     stopReviewPolling();
     stopGroundingTimer();
     await get().deleteCareerProfile();
-    if (runId) {
+    if (runId && !isCareerRun) {
       try {
         await fetch(`/api/runs/${encodeURIComponent(runId)}`, {
           method: 'DELETE',
@@ -693,15 +695,37 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       });
       if (!res.ok) {
         const txt = await res.text();
-        throw new Error(txt || `Event ${kind} rejected (${res.status})`);
+        let parsed: { reason?: string; error?: string; run?: RunState; runState?: RunState } | null = null;
+        try {
+          parsed = JSON.parse(txt) as {
+            reason?: string;
+            error?: string;
+            run?: RunState;
+            runState?: RunState;
+          };
+        } catch {
+          parsed = null;
+        }
+        // Gracefully sync if the encounter was already resolved (e.g. double-click or race)
+        const syncedRun = parsed?.run ?? parsed?.runState;
+        if (res.status === 409 && parsed?.reason === 'already_resolved' && syncedRun?.id) {
+          set({ runState: syncedRun, error: null });
+          return syncedRun;
+        }
+        const readable =
+          parsed?.reason?.replace(/_/g, ' ') ||
+          parsed?.error?.replace(/_/g, ' ') ||
+          `Action ${kind.toLowerCase().replace(/_/g, ' ')} could not be completed (${res.status}).`;
+        throw new Error(readable);
       }
       const data = (await res.json()) as {
+        run?: RunState;
         runState?: RunState;
         state?: RunState;
         accepted?: boolean;
         reason?: string;
       };
-      const updated = data.runState ?? data.state ?? (data as unknown as RunState);
+      const updated = data.run ?? data.runState ?? data.state ?? (data as unknown as RunState);
       if (updated && updated.id) {
         set({ runState: updated, error: null });
         if (kind === 'DISCOVER_ARTIFACT') {
@@ -902,11 +926,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             };
             set((prev) => {
               const list = [...prev.captions];
+              const last = list.length > 0 ? list[list.length - 1] : null;
+              const normalizedNew = entry.text.trim();
               if (
-                msg.type === 'transcript.partial' &&
-                list.length > 0 &&
-                list[list.length - 1].speaker === speaker &&
-                Date.now() - list[list.length - 1].at < 2500
+                last &&
+                last.speaker === speaker &&
+                (last.text.trim() === normalizedNew ||
+                  (Date.now() - last.at < 3500 &&
+                    (msg.type === 'transcript.partial' ||
+                      normalizedNew.startsWith(last.text.trim().slice(0, 24)))))
               ) {
                 list[list.length - 1] = entry;
               } else {

@@ -395,19 +395,6 @@ export function HydraWarRoomScene({
               isSpeaking={isActiveSpeaker && npc?.animation === 'speak'}
               reducedMotion={reducedMotion}
             />
-
-            <Text
-              position={[0, 1.88, 0]}
-              fontSize={0.11}
-              color={isActiveSpeaker ? seat.color : '#d6c5ae'}
-              anchorX="center"
-              anchorY="middle"
-              letterSpacing={0.08}
-              outlineWidth={0.012}
-              outlineColor="#14100d"
-            >
-              {seat.name}
-            </Text>
           </group>
         );
       })}
