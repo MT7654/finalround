@@ -698,8 +698,30 @@ export const CareerSetupModal: React.FC = () => {
             </>
           )}
 
+          {/* ==================== STEP 2 LOADING BAR (NEVER BLANK) ==================== */}
+          {step === 2 && !showProfileEditor && (careerLoading || !careerProfile || !careerPlan) && (
+            <div className="p5-loading-panel" role="status" aria-live="polite">
+              <div className="eyebrow" style={{ color: '#ff6b6b' }}>
+                {careerPlan ? 'INITIALIZING 3D APEX LOBBY...' : 'BUILDING YOUR TAILORED REHEARSAL...'}
+              </div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {careerPlan
+                  ? `Loading ${careerProfile?.roleTitle ?? 'Target Role'} dossiers & executive floors`
+                  : 'Extracting role competencies, interview questions & tailored lobby intel'}
+              </div>
+              <div className="p5-loading-track">
+                <div className="p5-loading-fill" />
+              </div>
+              <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                {careerPlan
+                  ? 'PREPARING LIVE VOICE SESSION · 3 EXECUTIVE FLOORS READY'
+                  : 'POWERED BY GEMINI · PRIVATE SESSION · ZERO DATA RETENTION'}
+              </div>
+            </div>
+          )}
+
           {/* ==================== STEP 2 (LAUNCH REHEARSAL) ==================== */}
-          {step === 2 && !showProfileEditor && careerProfile && careerPlan && (
+          {step === 2 && !showProfileEditor && !careerLoading && careerProfile && careerPlan && (
             <>
               <div
                 style={{

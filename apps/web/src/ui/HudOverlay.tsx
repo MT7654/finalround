@@ -898,46 +898,60 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 </div>
               )}
 
-              {/* Quick Text-Reply + Voice Bar */}
-              <form className="cinema-input-bar hud-interactive" onSubmit={(e) => void handleSendText(e)}>
+              {/* Live Voice-Only Console (No text input — encourages speaking aloud) */}
+              <div className="p5-voice-console hud-interactive" role="region" aria-label="Live Voice Controls">
+                <div className="p5-voice-status">
+                  <span
+                    className={`p5-voice-dot ${
+                      micConsent !== 'granted'
+                        ? 'off'
+                        : muted
+                        ? 'muted'
+                        : liveStatus === 'speaking'
+                        ? 'boss'
+                        : 'live'
+                    }`}
+                  />
+                  <div className="p5-voice-bars" aria-hidden="true">
+                    <span className={liveStatus === 'speaking' || (micConsent === 'granted' && !muted) ? 'active' : ''} />
+                    <span className={liveStatus === 'speaking' || (micConsent === 'granted' && !muted) ? 'active' : ''} />
+                    <span className={liveStatus === 'speaking' || (micConsent === 'granted' && !muted) ? 'active' : ''} />
+                    <span className={liveStatus === 'speaking' || (micConsent === 'granted' && !muted) ? 'active' : ''} />
+                  </div>
+                  <span className="mono" style={{ fontSize: '0.76rem', letterSpacing: '0.08em' }}>
+                    {micConsent !== 'granted'
+                      ? 'MICROPHONE REQUIRED — ENABLE TO SPEAK'
+                      : muted
+                      ? 'MICROPHONE MUTED — PRESS [M] TO SPEAK'
+                      : liveStatus === 'speaking'
+                      ? `${activeSpeakerName.toUpperCase()} IS SPEAKING...`
+                      : liveStatus === 'connecting'
+                      ? 'CONNECTING LIVE VOICE...'
+                      : 'LIVE MIC ACTIVE — SPEAK YOUR ANSWER ALOUD'}
+                  </span>
+                </div>
+
                 {micConsent === 'granted' ? (
                   <button
                     type="button"
-                    className={`btn btn-sm ${muted ? 'btn-danger' : 'btn-teal'}`}
+                    className={`btn btn-sm ${muted ? 'btn-p5-crimson' : 'btn-teal'}`}
                     onClick={toggleMuted}
                     title={muted ? 'Unmute Mic (M)' : 'Mute Mic (M)'}
                   >
                     {muted ? <MicOff size={13} /> : <Mic size={13} />}
+                    <span>{muted ? 'Unmute [M]' : 'Mic Live [M]'}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn btn-p5-crimson btn-sm"
                     onClick={() => void handleEnableMicInEncounter()}
-                    title="Enable Live Microphone"
                   >
                     <Mic size={13} />
+                    <span>Enable Microphone</span>
                   </button>
                 )}
-
-                <input
-                  type="text"
-                  className="input-text"
-                  placeholder="Speak live or type your response — Enter to send..."
-                  value={draftText}
-                  onChange={(e) => setDraftText(e.target.value)}
-                  aria-label="Interview response text input"
-                />
-
-                <button
-                  type="submit"
-                  className="btn btn-p5-crimson btn-sm"
-                  disabled={!draftText.trim()}
-                  aria-label="Send response"
-                >
-                  <Send size={13} />
-                </button>
-              </form>
+              </div>
             </div>
           )}
         </div>

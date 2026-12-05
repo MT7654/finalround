@@ -66,7 +66,7 @@ class FinalRoundAudioEngine {
   private playbackAnalyser: AnalyserNode | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextPlaybackTime = 0;
-  private minGenerationId = 0;
+  private flushedGenerations = new Set<number>();
   private volume = 0.85;
 
   private captureCtx: AudioContext | null = null;
@@ -231,7 +231,7 @@ class FinalRoundAudioEngine {
         sum += channel[i] * channel[i];
       }
       const rms = Math.sqrt(sum / channel.length);
-      const speaking = rms > 0.018;
+      const speaking = rms > 0.042;
       onSpeechActivity?.(speaking, rms);
 
       const downsampled = downsampleTo16kInt16(channel, inputRate);
@@ -515,7 +515,7 @@ class FinalRoundAudioEngine {
   }
 
   playPcm24Chunk(base64: string, generationId: number): void {
-    if (generationId < this.minGenerationId) {
+    if (this.flushedGenerations.has(generationId)) {
       return;
     }
     const ctx = this.ensurePlaybackContext();
@@ -529,38 +529,49 @@ class FinalRoundAudioEngine {
       float32[i] = pcm16[i] / 0x8000;
     }
 
-    const buffer = ctx.createBuffer(1, float32.length, PLAYBACK_SAMPLE_RATE);
-    buffer.copyToChannel(float32, 0);
+    const scheduleBuffer = () => {
+      if (!this.playbackGain || this.flushedGenerations.has(generationId)) return;
+      const buffer = ctx.createBuffer(1, float32.length, PLAYBACK_SAMPLE_RATE);
+      buffer.copyToChannel(float32, 0);
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.connect(this.playbackGain);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.playbackGain);
 
-    const now = ctx.currentTime;
-    const jitterLead = 0.035;
-    if (this.nextPlaybackTime < now) {
-      this.nextPlaybackTime = now + jitterLead;
-    }
-    const startAt = this.nextPlaybackTime;
-    this.nextPlaybackTime = startAt + buffer.duration;
-
-    this.activeSources.add(src);
-    src.onended = () => {
-      this.activeSources.delete(src);
-      if (this.activeSources.size === 0) {
-        this.mouthOpenRef.current = 0;
+      const now = ctx.currentTime;
+      const jitterLead = 0.035;
+      if (this.nextPlaybackTime < now) {
+        this.nextPlaybackTime = now + jitterLead;
       }
+      const startAt = this.nextPlaybackTime;
+      this.nextPlaybackTime = startAt + buffer.duration;
+
+      this.activeSources.add(src);
+      src.onended = () => {
+        this.activeSources.delete(src);
+        if (this.activeSources.size === 0) {
+          this.mouthOpenRef.current = 0;
+        }
+      };
+
+      src.start(startAt);
+      this.startMouthLoop();
     };
 
-    src.start(startAt);
-    this.startMouthLoop();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(scheduleBuffer).catch(() => {});
+    } else {
+      scheduleBuffer();
+    }
   }
 
-  flushPlayback(nextGenerationId?: number): void {
-    if (typeof nextGenerationId === 'number') {
-      this.minGenerationId = Math.max(this.minGenerationId, nextGenerationId);
-    } else {
-      this.minGenerationId += 1;
+  flushPlayback(flushedGenerationId?: number): void {
+    if (typeof flushedGenerationId === 'number' && flushedGenerationId > 0) {
+      this.flushedGenerations.add(flushedGenerationId);
+      if (this.flushedGenerations.size > 32) {
+        const oldest = this.flushedGenerations.values().next().value;
+        if (typeof oldest === 'number') this.flushedGenerations.delete(oldest);
+      }
     }
 
     for (const src of this.activeSources) {

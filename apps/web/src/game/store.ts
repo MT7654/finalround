@@ -744,6 +744,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   enterEncounter: async (encounterId) => {
     audioEngine.unlockPlayback();
     audioEngine.playUiSfx('elevator');
+    if (get().micConsent !== 'granted') {
+      await get().requestMicPermission();
+    }
     set({ floorDirectoryOpen: false, inspectedArtifactId: null, reviewJob: null, captions: [] });
     const updated = await get().dispatchEvent('ENTER_ENCOUNTER', { encounterId }, encounterId);
     if (!updated) return;
@@ -814,6 +817,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         socket.send(JSON.stringify(readyMsg));
 
         if (micConsent === 'granted') {
+          let bargeInFrames = 0;
           const started = await audioEngine.startCapture(
             (base64) => {
               if (ws && ws.readyState === WebSocket.OPEN && !get().muted) {
@@ -825,11 +829,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
                 ws.send(JSON.stringify(msg));
               }
             },
-            (speaking) => {
+            (speaking, rms) => {
               isCurrentlySpeaking = speaking;
-              if (speaking && get().liveStatus === 'speaking') {
-                currentGenerationId += 1;
-                audioEngine.flushPlayback(currentGenerationId);
+              if (speaking && rms > 0.06 && get().liveStatus === 'speaking') {
+                bargeInFrames += 1;
+                // Require ~250ms of sustained loud speech before locally flushing boss voice
+                if (bargeInFrames >= 3) {
+                  bargeInFrames = 0;
+                  audioEngine.flushPlayback(currentGenerationId);
+                }
+              } else {
+                bargeInFrames = 0;
               }
             }
           );
@@ -901,13 +911,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           case 'audio.chunk':
             if (msg.data) {
               const genId = msg.generationId ?? currentGenerationId;
+              currentGenerationId = genId;
               set({ liveStatus: 'speaking' });
               audioEngine.playPcm24Chunk(msg.data, genId);
             }
             break;
 
           case 'audio.flush':
-            currentGenerationId += 1;
             audioEngine.flushPlayback(currentGenerationId);
             break;
 

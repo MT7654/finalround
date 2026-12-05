@@ -620,8 +620,10 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
                 ? currentRun.careerPlan?.encounters.find((e) => e.encounterId === encounterId)
                 : undefined;
             const openingPrompt = careerPack?.openingQuestion ?? boss.openingLine;
+            let greetingSent = false;
             setTimeout(() => {
-              if (!liveSession || mode !== 'live' || isClosing || userSpeechStartedAt > 0) return;
+              if (!liveSession || mode !== 'live' || isClosing || greetingSent) return;
+              greetingSent = true;
               try {
                 liveSession.sendClientContent({
                   turns: [
@@ -637,9 +639,9 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
                   turnComplete: true,
                 });
               } catch {
-                // non-fatal if client already began speaking
+                // non-fatal if client disconnected
               }
-            }, 350);
+            }, 220);
           }
         } catch (err) {
           console.warn('[live] Failed to connect to Gemini Live, using text_fallback:', (err as Error)?.message ?? err);

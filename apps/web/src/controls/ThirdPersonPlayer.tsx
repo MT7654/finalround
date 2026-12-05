@@ -70,15 +70,16 @@ export function ThirdPersonPlayer({
   const { camera, gl } = useThree();
 
   const playerGroupRef = useRef<THREE.Group>(null);
-  const posRef = useRef(new THREE.Vector3(0, 0, 5.2));
+  const posRef = useRef(new THREE.Vector3(0, 0, 2.8));
   const facingYawRef = useRef(Math.PI); // facing -Z toward reception desk & elevator
   const [isWalking, setIsWalking] = useState(false);
   const walkingStateRef = useRef(false);
 
   // Orbit camera spherical state (no pointer lock)
   const orbitYawRef = useRef(0); // behind player looking -Z
-  const orbitPitchRef = useRef(0.36);
-  const orbitDistRef = useRef(5.1);
+  const orbitPitchRef = useRef(0.32);
+  const orbitDistRef = useRef(3.9);
+  const camInitializedRef = useRef(false);
   const isDraggingRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
 
@@ -287,13 +288,18 @@ export function ThirdPersonPlayer({
     const vertDist = dist * Math.sin(pitch);
 
     desiredCamPos.current.set(
-      posRef.current.x + Math.sin(yaw) * horizDist,
+      THREE.MathUtils.clamp(posRef.current.x + Math.sin(yaw) * horizDist, -6.8, 6.8),
       posRef.current.y + 1.45 + vertDist,
-      posRef.current.z + Math.cos(yaw) * horizDist
+      THREE.MathUtils.clamp(posRef.current.z + Math.cos(yaw) * horizDist, -6.8, 7.1)
     );
 
-    const camLerp = reducedMotion ? 1 : Math.min(1, dt * 9);
-    camera.position.lerp(desiredCamPos.current, camLerp);
+    if (!camInitializedRef.current) {
+      camInitializedRef.current = true;
+      camera.position.copy(desiredCamPos.current);
+    } else {
+      const camLerp = reducedMotion ? 1 : Math.min(1, dt * 9);
+      camera.position.lerp(desiredCamPos.current, camLerp);
+    }
     lookTargetVec.current.set(posRef.current.x, posRef.current.y + 1.32, posRef.current.z);
     camera.lookAt(lookTargetVec.current);
 
@@ -328,7 +334,7 @@ export function ThirdPersonPlayer({
   });
 
   return (
-    <group ref={playerGroupRef} position={[0, 0, 5.2]} rotation={[0, Math.PI, 0]}>
+    <group ref={playerGroupRef} position={[0, 0, 2.8]} rotation={[0, Math.PI, 0]}>
       <StylizedHumanoid
         preset="player"
         isWalking={isWalking}

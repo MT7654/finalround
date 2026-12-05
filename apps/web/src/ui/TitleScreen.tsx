@@ -163,15 +163,7 @@ export const TitleScreen: React.FC = () => {
                   disabled={loading}
                   onClick={() => void handleOpenCareerMode(true)}
                 >
-                  <Mic size={14} /> Start with Live Voice
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={loading}
-                  onClick={() => void handleOpenCareerMode(false)}
-                >
-                  Start in Text Mode
+                  <Mic size={14} /> Start Career Coach (Live Voice)
                 </button>
               </div>
             </div>
