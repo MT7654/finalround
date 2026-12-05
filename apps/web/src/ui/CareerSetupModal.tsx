@@ -86,7 +86,8 @@ export const CareerSetupModal: React.FC = () => {
     deleteCareerProfile,
   } = useGameStore();
 
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
 
   // Step 1 form state
   const [jobText, setJobText] = useState('');
@@ -157,7 +158,19 @@ export const CareerSetupModal: React.FC = () => {
       seniority: seniority.trim() || undefined,
       consent: true,
     });
-    if (profile) {
+    if (!profile) return;
+    const confirmed = await confirmJobProfile({
+      roleTitle: profile.roleTitle,
+      companyName: profile.companyName,
+      seniority: profile.seniority,
+      responsibilities: profile.responsibilities,
+      competencies: profile.competencies,
+      userConfirmed: true,
+    });
+    if (!confirmed) return;
+    const plan = await generateCareerPlan(launchDifficulty);
+    if (plan) {
+      setShowProfileEditor(false);
       setStep(2);
     }
   };
@@ -187,7 +200,8 @@ export const CareerSetupModal: React.FC = () => {
     if (!updated) return;
     const plan = await generateCareerPlan(launchDifficulty);
     if (plan) {
-      setStep(3);
+      setShowProfileEditor(false);
+      setStep(2);
     }
   };
 
@@ -226,8 +240,7 @@ export const CareerSetupModal: React.FC = () => {
               </div>
               <h2 id="career-setup-title" style={{ margin: '0.12rem 0 0', fontSize: '1.18rem' }}>
                 {step === 1 && 'Step 1 — Paste Job Description'}
-                {step === 2 && 'Step 2 — Verify Extracted Role Profile'}
-                {step === 3 && 'Step 3 — Tailored Campaign & Warm-Up Launch'}
+                {step === 2 && 'Step 2 — Launch Tailored Rehearsal'}
               </h2>
             </div>
           </div>
@@ -242,12 +255,11 @@ export const CareerSetupModal: React.FC = () => {
           </button>
         </div>
 
-        {/* Step Indicator Bar */}
-        <div className="p5-stepper" aria-label="Setup progress">
+        {/* Step Indicator Bar (2 fast steps) */}
+        <div className="p5-stepper" aria-label="Setup progress" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
           {[
             { n: 1, label: '1. Job Posting' },
-            { n: 2, label: '2. Edit Profile' },
-            { n: 3, label: '3. Launch Rehearsal' },
+            { n: 2, label: '2. Launch Rehearsal' },
           ].map((item) => (
             <div
               key={item.n}
@@ -480,8 +492,8 @@ export const CareerSetupModal: React.FC = () => {
             </>
           )}
 
-          {/* ==================== STEP 2 ==================== */}
-          {step === 2 && careerProfile && (
+          {/* ==================== STEP 2 (INLINE OPTIONAL EDITOR) ==================== */}
+          {step === 2 && showProfileEditor && careerProfile && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
@@ -687,8 +699,8 @@ export const CareerSetupModal: React.FC = () => {
             </>
           )}
 
-          {/* ==================== STEP 3 ==================== */}
-          {step === 3 && careerProfile && careerPlan && (
+          {/* ==================== STEP 2 (LAUNCH REHEARSAL) ==================== */}
+          {step === 2 && !showProfileEditor && careerProfile && careerPlan && (
             <>
               <div
                 style={{
@@ -709,11 +721,20 @@ export const CareerSetupModal: React.FC = () => {
                     {careerProfile.companyName ? ` · ${careerProfile.companyName}` : ''}
                   </strong>
                 </div>
-                <span className="pill pill-emerald">
-                  <CheckCircle2 size={11} />{' '}
-                  {careerPlan.encounters.reduce((sum, e) => sum + e.artifacts.length, 0)} TAILORED
-                  LOBBY FILES READY
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span className="pill pill-emerald">
+                    <CheckCircle2 size={11} />{' '}
+                    {careerPlan.encounters.reduce((sum, e) => sum + e.artifacts.length, 0)} TAILORED
+                    LOBBY FILES READY
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setShowProfileEditor(true)}
+                  >
+                    Edit Role Profile
+                  </button>
+                </div>
               </div>
 
               {/* 3 Tailored Playable Rounds */}
@@ -809,21 +830,26 @@ export const CareerSetupModal: React.FC = () => {
           )}
         </div>
 
-        {/* Footer — one primary action per step */}
+        {/* Footer — 2 fast steps */}
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-          <div>
-            {step === 2 && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(1)}>
-                <ArrowLeft size={14} /> Back to Posting
-              </button>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            {step === 2 && !showProfileEditor && (
+              <>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(1)}>
+                  <ArrowLeft size={14} /> Back
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => void handleDeleteProfile()}
+                >
+                  <Trash2 size={14} /> Delete Private Profile
+                </button>
+              </>
             )}
-            {step === 3 && (
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                onClick={() => void handleDeleteProfile()}
-              >
-                <Trash2 size={14} /> Delete Private Profile
+            {step === 2 && showProfileEditor && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowProfileEditor(false)}>
+                <ArrowLeft size={14} /> Cancel Edit
               </button>
             )}
           </div>
@@ -836,24 +862,24 @@ export const CareerSetupModal: React.FC = () => {
                 disabled={!canExtract}
                 onClick={() => void handleExtract()}
               >
-                {careerLoading ? 'Extracting with Gemini...' : 'Extract Role Requirements'}
+                {careerLoading ? 'Building Tailored Rehearsal...' : 'Build Tailored Rehearsal'}
                 <ArrowRight size={15} />
               </button>
             )}
 
-            {step === 2 && (
+            {step === 2 && showProfileEditor && (
               <button
                 type="button"
                 className="btn btn-p5-crimson"
                 disabled={careerLoading}
                 onClick={() => void handleConfirmAndBuild()}
               >
-                {careerLoading ? 'Building Tailored Campaign...' : 'Confirm Profile & Build Campaign'}
+                {careerLoading ? 'Updating Campaign...' : 'Save & Rebuild Campaign'}
                 <ArrowRight size={15} />
               </button>
             )}
 
-            {step === 3 && (
+            {step === 2 && !showProfileEditor && (
               <button
                 type="button"
                 className="btn btn-p5-crimson"

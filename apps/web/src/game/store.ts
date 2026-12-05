@@ -473,7 +473,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           campaignType: 'career',
           profileId: careerProfile.id,
           planId: careerPlan.id,
-          preNervousness,
+          ...(typeof preNervousness === 'number' ? { preNervousness } : {}),
         }),
       });
       if (!res.ok) {

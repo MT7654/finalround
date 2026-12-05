@@ -29,7 +29,7 @@ const CreateRunBodySchema = z
     campaignType: z.enum(['story', 'career']).optional(),
     profileId: z.string().max(128).optional(),
     planId: z.string().max(128).optional(),
-    preNervousness: z.number().min(0).max(10).optional(),
+    preNervousness: z.number().min(0).max(10).nullable().optional(),
   })
   .optional();
 
