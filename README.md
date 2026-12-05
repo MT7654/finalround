@@ -18,7 +18,6 @@
 | **20** | **Mr. Deadline** *(The Interrupter)* | Moving Glass Elevator (Floors 1 → 20) | 90s timed ascent, 3-slot Elevator Pitch Panel, watch-glance/finger-tap escalation, authored interruption at 38s, concise vs. rambling consequence | **Playable** |
 | **42** | **Ms. Doubtfire** *(The Prosecutor)* | The Surreal Courtroom | Cross-examination, 3D Evidence Projector screen, server-verified Portfolio Exhibits (*Atlas Metrics Sheet*, *Team Charter*), contradiction recovery & gavel climax | **Playable** |
 | **55** | **Three-Headed Hydra** *(Finance · Product · Ops)* | Circular Executive War Room | Three independent executive states, interactive `$100,000` budget table (`$5k` steps) with live 3D holographic pillars & speaker focus | **Playable** |
-| **1, 35, 99** | Ms. Redflag, Dr. Knowitall, Mr. Nobody | Full Campaign Floors | Clearly locked and labelled *"Unavailable in this hackathon build"* | **Locked** |
 
 ---
 

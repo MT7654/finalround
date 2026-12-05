@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Building2, Lock, Trophy, X } from 'lucide-react';
+import { ArrowUpRight, Building2, Trophy, X } from 'lucide-react';
 import { BOSSES, type EncounterId } from '@final-round/shared';
 import { useGameStore } from '../game/store';
 
@@ -7,9 +7,6 @@ const FLOOR_ORDER: EncounterId[] = [
   'deadline',
   'doubtfire',
   'hydra',
-  'gatekeeper',
-  'knowitall',
-  'nobody',
 ];
 
 export const FloorDirectoryModal: React.FC = () => {
@@ -57,11 +54,10 @@ export const FloorDirectoryModal: React.FC = () => {
           {FLOOR_ORDER.map((id) => {
             const boss = BOSSES[id];
             const enc = runState.encounters[id];
-            const playable = boss.implemented && enc && enc.stage !== 'locked';
             const bestRank = enc?.bestRank;
 
             return (
-              <div key={id} className={`floor-card ${playable ? 'playable' : 'locked'}`}>
+              <div key={id} className="floor-card playable">
                 <div className="floor-number">F{boss.floor}</div>
 
                 <div>
@@ -77,11 +73,6 @@ export const FloorDirectoryModal: React.FC = () => {
                         <Trophy size={11} /> BEST: {bestRank}
                       </span>
                     )}
-                    {!playable && (
-                      <span className="pill">
-                        <Lock size={11} /> Locked — Unavailable in this hackathon build
-                      </span>
-                    )}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.22rem' }}>
                     {boss.title} · <span className="mono">{boss.arenaName}</span>
@@ -92,20 +83,14 @@ export const FloorDirectoryModal: React.FC = () => {
                 </div>
 
                 <div>
-                  {playable ? (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => void enterEncounter(id)}
-                    >
-                      Board Floor {boss.floor}
-                      <ArrowUpRight size={14} />
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-sm" disabled>
-                      <Lock size={13} /> Locked
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void enterEncounter(id)}
+                  >
+                    Board Floor {boss.floor}
+                    <ArrowUpRight size={14} />
+                  </button>
                 </div>
               </div>
             );

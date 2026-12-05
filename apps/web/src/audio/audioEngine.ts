@@ -85,6 +85,10 @@ class FinalRoundAudioEngine {
     this.mouthOpenRef = ref;
   }
 
+  unlockPlayback(): void {
+    this.ensurePlaybackContext();
+  }
+
   getMouthOpenRef(): MutableRefObject<number> {
     return this.mouthOpenRef;
   }

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   FileText,
   HeartHandshake,
-  Lock,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -203,7 +202,6 @@ export const CareerSetupModal: React.FC = () => {
   };
 
   const playableFloors: EncounterId[] = ['deadline', 'doubtfire', 'hydra'];
-  const lockedFloors: EncounterId[] = ['gatekeeper', 'knowitall', 'nobody'];
 
   return (
     <div
@@ -743,13 +741,6 @@ export const CareerSetupModal: React.FC = () => {
                   );
                 })}
 
-                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.15rem' }}>
-                  {lockedFloors.map((id) => (
-                    <span key={id} className="pill" style={{ opacity: 0.65 }}>
-                      <Lock size={10} /> F{BOSSES[id].floor} {BOSSES[id].name} (Locked)
-                    </span>
-                  ))}
-                </div>
               </div>
 
               {/* Warm-Up Default Difficulty Selector */}

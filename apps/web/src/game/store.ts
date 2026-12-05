@@ -711,6 +711,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   enterEncounter: async (encounterId) => {
+    audioEngine.unlockPlayback();
     audioEngine.playUiSfx('elevator');
     set({ floorDirectoryOpen: false, inspectedArtifactId: null, reviewJob: null, captions: [] });
     const updated = await get().dispatchEvent('ENTER_ENCOUNTER', { encounterId }, encounterId);
@@ -1096,6 +1097,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   sendTextTurn: async (rawText, selectedArtifactIds = []) => {
+    audioEngine.unlockPlayback();
     const text = rawText.trim();
     const { runState } = get();
     if (!text || !runState || !runState.currentEncounter) return;
