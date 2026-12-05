@@ -43,6 +43,7 @@ export const config = {
   models: {
     live: (process.env.GEMINI_LIVE_MODEL ?? 'gemini-3.8-live').trim(),
     reasoning: (process.env.GEMINI_REASONING_MODEL ?? 'gemini-4-hydrogen').trim(),
+    fast: (process.env.GEMINI_FAST_MODEL ?? 'gemini-3.5-flash-lite').trim(),
     decision: (process.env.GEMINI_DECISION_MODEL ?? 'gemini-decision-1').trim(),
     managedAgent: (process.env.GEMINI_MANAGED_AGENT_ID ?? 'antigravity-preview-09-2026').trim(),
   },

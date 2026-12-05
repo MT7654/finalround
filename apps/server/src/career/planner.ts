@@ -15,7 +15,7 @@ import {
 import { z } from 'zod';
 import { config } from '../config.js';
 
-const PLANNER_TIMEOUT_MS = 10_000;
+const PLANNER_TIMEOUT_MS = 12_000;
 const CHALLENGE_VALIDATION_VERSION = 'career-challenge-v1.0';
 
 let standardClient: GoogleGenAI | null = null;
@@ -462,7 +462,7 @@ export async function generateCareerPlan(
   try {
     const interaction = await withTimeout(
       client.interactions.create({
-        model: config.models.reasoning,
+        model: config.models.fast,
         input: prompt,
         generation_config: {
           thinking_level: 'minimal',
@@ -477,7 +477,11 @@ export async function generateCareerPlan(
       PLANNER_TIMEOUT_MS
     );
 
-    const raw = interaction.output_text?.trim();
+    const raw = (interaction.output_text ?? '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
     if (!raw) throw new Error('empty_planner_output');
     const parsed = RawPlanWrapperSchema.parse(JSON.parse(raw));
     return normalizeAndValidateCareerPlan(parsed.encounters, profile, seed, 'gemini');

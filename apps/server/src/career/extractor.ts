@@ -11,7 +11,7 @@ import {
 import { z } from 'zod';
 import { config } from '../config.js';
 
-const EXTRACTOR_TIMEOUT_MS = 9_000;
+const EXTRACTOR_TIMEOUT_MS = 10_000;
 const MAX_JOB_TEXT_CHARS = 20_000;
 const MIN_JOB_TEXT_CHARS = 50;
 
@@ -397,7 +397,7 @@ export async function extractJobProfile(
 
       const interaction = await withTimeout(
         client.interactions.create({
-          model: config.models.reasoning,
+          model: config.models.fast,
           system_instruction: systemInstruction,
           input: promptForAttempt,
           generation_config: {
@@ -413,7 +413,11 @@ export async function extractJobProfile(
         EXTRACTOR_TIMEOUT_MS
       );
 
-      lastRaw = interaction.output_text?.trim() ?? '';
+      lastRaw = (interaction.output_text ?? '')
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
       if (!lastRaw) throw new Error('empty_extractor_output');
 
       const parsedJson = JSON.parse(lastRaw) as unknown;
