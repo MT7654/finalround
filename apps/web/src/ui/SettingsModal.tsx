@@ -10,6 +10,8 @@ export const SettingsModal: React.FC = () => {
     setSettingsOpen,
     captionsEnabled,
     setCaptionsEnabled,
+    bgmEnabled,
+    setBgmEnabled,
     reducedMotion,
     setReducedMotion,
     volume,
@@ -114,6 +116,24 @@ export const SettingsModal: React.FC = () => {
                 type="checkbox"
                 checked={captionsEnabled}
                 onChange={(e) => setCaptionsEnabled(e.target.checked)}
+                style={{ width: 17, height: 17, accentColor: 'var(--amber)' }}
+              />
+            </label>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+                fontSize: '0.86rem',
+              }}
+            >
+              <span>Lounge Music (Procedural Web Audio)</span>
+              <input
+                type="checkbox"
+                checked={bgmEnabled}
+                onChange={(e) => setBgmEnabled(e.target.checked)}
                 style={{ width: 17, height: 17, accentColor: 'var(--amber)' }}
               />
             </label>

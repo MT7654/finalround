@@ -81,6 +81,15 @@ class FinalRoundAudioEngine {
   private rafId: number | null = null;
   private analyserData = new Float32Array(256);
 
+  // Procedural Neo-Noir / Acid-Jazz Lounge BGM (Web Audio API)
+  private bgmEnabled = true;
+  private bgmDesired = false;
+  private bgmGain: GainNode | null = null;
+  private bgmFilter: BiquadFilterNode | null = null;
+  private bgmNoiseBuffer: AudioBuffer | null = null;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+
   bindMouthOpenRef(ref: MutableRefObject<number>): void {
     this.mouthOpenRef = ref;
   }
@@ -282,6 +291,203 @@ class FinalRoundAudioEngine {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.playbackGain && this.playbackCtx) {
       this.playbackGain.gain.setTargetAtTime(this.volume, this.playbackCtx.currentTime, 0.02);
+    }
+    if (this.bgmGain && this.playbackCtx && this.bgmDesired && this.bgmEnabled) {
+      this.bgmGain.gain.setTargetAtTime(this.volume * 0.16, this.playbackCtx.currentTime, 0.15);
+    }
+  }
+
+  setBgmEnabled(enabled: boolean): void {
+    this.bgmEnabled = enabled;
+    this.syncBgmState();
+  }
+
+  setBgmActive(active: boolean): void {
+    this.bgmDesired = active;
+    this.syncBgmState();
+  }
+
+  private ensureBgmNodes(ctx: AudioContext): { gain: GainNode; filter: BiquadFilterNode } {
+    if (!this.bgmFilter) {
+      this.bgmFilter = ctx.createBiquadFilter();
+      this.bgmFilter.type = 'lowpass';
+      this.bgmFilter.frequency.value = 2400;
+      this.bgmFilter.Q.value = 0.7;
+    }
+    if (!this.bgmGain) {
+      this.bgmGain = ctx.createGain();
+      this.bgmGain.gain.value = 0.0001;
+      this.bgmFilter.connect(this.bgmGain);
+      this.bgmGain.connect(ctx.destination);
+    }
+    if (!this.bgmNoiseBuffer) {
+      const length = Math.floor(ctx.sampleRate * 0.25);
+      const buf = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0;
+      for (let i = 0; i < length; i += 1) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.92 * b0 + white * 0.08;
+        data[i] = (b0 * 2.5 + white * 0.35) * 0.5;
+      }
+      this.bgmNoiseBuffer = buf;
+    }
+    return { gain: this.bgmGain, filter: this.bgmFilter };
+  }
+
+  private scheduleBgmStep(): void {
+    if (!this.bgmDesired || !this.bgmEnabled || !this.playbackCtx || this.playbackCtx.state !== 'running') {
+      return;
+    }
+    const ctx = this.playbackCtx;
+    const { filter } = this.ensureBgmNodes(ctx);
+    const now = ctx.currentTime + 0.03;
+
+    // 4-bar Persona 5 / Noir acid-jazz progression: Dm9 -> G13 -> Cmaj9 -> A7b13
+    const beat = this.bgmStep % 16;
+    const bar = Math.floor(beat / 4);
+    const beatInBar = beat % 4;
+    this.bgmStep += 1;
+
+    // 1. Warm Fender Rhodes chords
+    const chords: number[][] = [
+      [293.66, 349.23, 440.0, 523.25, 659.25], // Dm9
+      [246.94, 329.63, 349.23, 440.0, 587.33], // G13
+      [261.63, 329.63, 392.0, 493.88, 587.33], // Cmaj9
+      [220.0, 277.18, 349.23, 392.0, 523.25],  // A7b13
+    ];
+
+    const playRhodes = (freqs: number[], startTime: number, dur: number, amp: number) => {
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const g = ctx.createGain();
+        const t0 = startTime + idx * 0.016;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t0);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(f * 2, t0);
+
+        const g2 = ctx.createGain();
+        g2.gain.value = 0.14;
+
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(amp, t0 + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        osc.connect(g);
+        osc2.connect(g2);
+        g2.connect(g);
+        g.connect(filter);
+
+        osc.start(t0);
+        osc2.start(t0);
+        osc.stop(t0 + dur + 0.04);
+        osc2.stop(t0 + dur + 0.04);
+      });
+    };
+
+    if (beatInBar === 0) {
+      playRhodes(chords[bar], now, 1.9, 0.14);
+    } else if (beatInBar === 2) {
+      playRhodes(chords[bar].slice(1), now + 0.28, 0.9, 0.075);
+    }
+
+    // 2. Walking upright bass
+    const bassWalk: number[][] = [
+      [73.42, 87.31, 98.0, 103.83],
+      [98.0, 110.0, 123.47, 116.54],
+      [130.81, 123.47, 110.0, 98.0],
+      [110.0, 98.0, 87.31, 82.41],
+    ];
+    const bassFreq = bassWalk[bar][beatInBar];
+    {
+      const bOsc = ctx.createOscillator();
+      const bFilter = ctx.createBiquadFilter();
+      const bGain = ctx.createGain();
+      bOsc.type = 'triangle';
+      bOsc.frequency.setValueAtTime(bassFreq, now);
+      bFilter.type = 'lowpass';
+      bFilter.frequency.value = 340;
+      bGain.gain.setValueAtTime(0.0001, now);
+      bGain.gain.linearRampToValueAtTime(0.42, now + 0.02);
+      bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+      bOsc.connect(bFilter);
+      bFilter.connect(bGain);
+      bGain.connect(filter);
+      bOsc.start(now);
+      bOsc.stop(now + 0.6);
+    }
+
+    // 3. Soft brushed ride cymbal / jazz snare groove
+    if (this.bgmNoiseBuffer) {
+      const playBrush = (startTime: number, freq: number, amp: number, dur: number) => {
+        const src = ctx.createBufferSource();
+        src.buffer = this.bgmNoiseBuffer!;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq;
+        bp.Q.value = 1.4;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, startTime);
+        g.gain.linearRampToValueAtTime(amp, startTime + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(filter);
+        src.start(startTime);
+        src.stop(startTime + dur + 0.02);
+      };
+      playBrush(now, 3600, beatInBar % 2 === 1 ? 0.09 : 0.055, 0.14);
+      if (beatInBar === 1 || beatInBar === 3) {
+        playBrush(now + 0.41, 4100, 0.045, 0.09);
+      }
+    }
+
+    // 4. Subtle nocturnal velvet melody motif
+    const motif: Record<number, number> = {
+      1: 659.25,
+      3: 587.33,
+      5: 523.25,
+      9: 587.33,
+      11: 493.88,
+      14: 440.0,
+    };
+    if (motif[beat] && Math.floor(this.bgmStep / 16) % 2 === 0) {
+      const mOsc = ctx.createOscillator();
+      const mGain = ctx.createGain();
+      mOsc.type = 'sine';
+      mOsc.frequency.setValueAtTime(motif[beat], now + 0.08);
+      mGain.gain.setValueAtTime(0.0001, now + 0.08);
+      mGain.gain.linearRampToValueAtTime(0.065, now + 0.14);
+      mGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+      mOsc.connect(mGain);
+      mGain.connect(filter);
+      mOsc.start(now + 0.08);
+      mOsc.stop(now + 0.76);
+    }
+  }
+
+  private syncBgmState(): void {
+    const shouldRun = this.bgmDesired && this.bgmEnabled && this.volume > 0.01;
+    if (!shouldRun) {
+      if (this.bgmGain && this.playbackCtx) {
+        this.bgmGain.gain.setTargetAtTime(0.0001, this.playbackCtx.currentTime, 0.25);
+      }
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      return;
+    }
+
+    const ctx = this.ensurePlaybackContext();
+    const { gain } = this.ensureBgmNodes(ctx);
+    gain.gain.setTargetAtTime(this.volume * 0.16, ctx.currentTime, 0.45);
+
+    if (this.bgmTimer === null) {
+      this.scheduleBgmStep();
+      this.bgmTimer = window.setInterval(() => this.scheduleBgmStep(), 625);
     }
   }
 

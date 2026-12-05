@@ -65,6 +65,7 @@ interface GameStoreState {
   micConsent: MicConsentState;
   muted: boolean;
   captionsEnabled: boolean;
+  bgmEnabled: boolean;
   reducedMotion: boolean;
   volume: number;
   captions: CaptionEntry[];
@@ -101,6 +102,7 @@ interface GameStoreState {
   setMuted: (muted: boolean) => void;
   toggleMuted: () => void;
   setCaptionsEnabled: (enabled: boolean) => void;
+  setBgmEnabled: (enabled: boolean) => void;
   setReducedMotion: (reduced: boolean) => void;
   setVolume: (v: number) => void;
 
@@ -241,6 +243,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   micConsent: 'unknown',
   muted: false,
   captionsEnabled: true,
+  bgmEnabled: true,
   reducedMotion:
     typeof window !== 'undefined' &&
     window.matchMedia &&
@@ -308,6 +311,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setCaptionsEnabled: (captionsEnabled) => set({ captionsEnabled }),
+  setBgmEnabled: (bgmEnabled) => {
+    audioEngine.setBgmEnabled(bgmEnabled);
+    set({ bgmEnabled });
+  },
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setVolume: (volume) => {
     const clamped = Math.max(0, Math.min(1, volume));

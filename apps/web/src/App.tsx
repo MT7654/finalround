@@ -143,6 +143,34 @@ export const App: React.FC = () => {
 
   const isPlaying = screen === 'playing' && Boolean(runState);
   const activeRunState = isPlaying && runState ? runState : titlePreviewRun;
+  const activeEncStage =
+    isPlaying && runState?.currentEncounter
+      ? runState.encounters[runState.currentEncounter]?.stage
+      : null;
+  const inActiveInterview =
+    Boolean(isPlaying && runState?.currentEncounter) &&
+    activeEncStage !== 'passed' &&
+    activeEncStage !== 'retry';
+  const shouldPlayBgm = !inActiveInterview;
+
+  // Play noir acid-jazz lounge BGM outside active interviews; fade out automatically during interviews
+  useEffect(() => {
+    audioEngine.setBgmActive(shouldPlayBgm);
+  }, [shouldPlayBgm]);
+
+  // Unlock browser Web Audio on the very first user gesture so lounge BGM starts immediately
+  useEffect(() => {
+    const unlock = () => {
+      audioEngine.unlockPlayback();
+      audioEngine.setBgmActive(shouldPlayBgm);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [shouldPlayBgm]);
 
   return (
     <div className={`app-root ${reducedMotion ? 'reduced-motion' : ''}`}>
