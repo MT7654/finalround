@@ -15,7 +15,7 @@ import {
 import { z } from 'zod';
 import { config } from '../config.js';
 
-const PLANNER_TIMEOUT_MS = 18_000;
+const PLANNER_TIMEOUT_MS = 10_000;
 const CHALLENGE_VALIDATION_VERSION = 'career-challenge-v1.0';
 
 let standardClient: GoogleGenAI | null = null;
@@ -464,6 +464,10 @@ export async function generateCareerPlan(
       client.interactions.create({
         model: config.models.reasoning,
         input: prompt,
+        generation_config: {
+          thinking_level: 'minimal',
+          max_output_tokens: 2600,
+        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',

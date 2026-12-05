@@ -11,7 +11,7 @@ import {
 import { z } from 'zod';
 import { config } from '../config.js';
 
-const EXTRACTOR_TIMEOUT_MS = 18_000;
+const EXTRACTOR_TIMEOUT_MS = 9_000;
 const MAX_JOB_TEXT_CHARS = 20_000;
 const MIN_JOB_TEXT_CHARS = 50;
 
@@ -400,6 +400,10 @@ export async function extractJobProfile(
           model: config.models.reasoning,
           system_instruction: systemInstruction,
           input: promptForAttempt,
+          generation_config: {
+            thinking_level: 'minimal',
+            max_output_tokens: 1800,
+          },
           response_format: {
             type: 'text',
             mime_type: 'application/json',
