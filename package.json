@@ -1,0 +1,27 @@
+{
+  "name": "final-round",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FINAL ROUND — 3D Interview Strategy Game built with Gemini 4, Gemini Live, Decisions API, and Managed Agents",
+  "license": "MIT",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @final-round/server\" \"npm run dev -w @final-round/web\"",
+    "build": "npm run build -w @final-round/shared && npm run build -w @final-round/web && npm run build -w @final-round/server",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "smoke:gemini": "tsx tests/integration/gemini-smoke.ts",
+    "typecheck": "npm run typecheck -w @final-round/shared && npm run typecheck -w @final-round/server && npm run typecheck -w @final-round/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
