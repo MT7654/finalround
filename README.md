@@ -6,6 +6,7 @@
 
 - **Live Deployment (Google Cloud Run):** https://final-round-978251696100.asia-southeast1.run.app
 - **Public Repository:** https://github.com/MT7654/finalround
+- **Judge & Automated Code-Review Guide:** [JUDGES.md](JUDGES.md) *(exact Gemini API map, fallback architecture, and verification results)*
 
 ---
 
