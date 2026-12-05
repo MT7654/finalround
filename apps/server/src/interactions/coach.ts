@@ -11,7 +11,7 @@ import {
 } from '@final-round/shared';
 import { config } from '../config.js';
 
-const INTERACTIONS_TIMEOUT_MS = 12_000;
+const INTERACTIONS_TIMEOUT_MS = 18_000;
 const FALLBACK_REPLY_TIMEOUT_MS = 6_000;
 
 let standardClient: GoogleGenAI | null = null;
@@ -211,10 +211,14 @@ export async function generatePostRoundFeedback(
 
     const raw = interaction.output_text?.trim();
     if (!raw) throw new Error('empty_interactions_output');
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const parsed = JSON.parse(cleaned) as Record<string, unknown>;
     const validated = FeedbackReportSchema.parse({
-      ...parsed,
+      summary: typeof parsed.summary === 'string' && parsed.summary.trim() ? parsed.summary.trim() : `Completed ${boss.name}.`,
+      strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
+      improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
       nextChallengeId: typeof parsed.nextChallengeId === 'string' ? parsed.nextChallengeId : nextChallengeId,
+      uncertainty: typeof parsed.uncertainty === 'string' ? parsed.uncertainty : undefined,
       source: 'interactions',
       model: config.models.reasoning,
     });

@@ -75,6 +75,111 @@ function getActiveSpeakerMeta(run: RunState, encounterId: EncounterId): { speake
   return { speakerId, speakerName: boss.name };
 }
 
+function mergeTranscriptChunk(prev: string, chunk: string): string {
+  if (!chunk) return prev;
+  if (!prev) return chunk;
+
+  const prevTrim = prev.trim();
+  const chunkTrim = chunk.trim();
+  if (!chunkTrim) return prev;
+  if (!prevTrim) return chunk;
+
+  // Handle cumulative snapshots where Gemini Live sends the full transcript so far
+  if (chunkTrim.startsWith(prevTrim)) {
+    return chunk;
+  }
+  // Ignore exact duplicate trailing chunks
+  if (chunkTrim.length >= 3 && prevTrim.endsWith(chunkTrim)) {
+    return prev;
+  }
+
+  // Check for overlapping suffix of prev and prefix of chunk (at least 4 chars)
+  const maxOverlap = Math.min(prev.length, chunk.length);
+  for (let len = maxOverlap; len >= 4; len--) {
+    if (prev.endsWith(chunk.slice(0, len))) {
+      return prev + chunk.slice(len);
+    }
+  }
+
+  // Otherwise append cleanly
+  const needsSpace =
+    !/\s$/.test(prev) &&
+    !/^\s/.test(chunk) &&
+    /[A-Za-z0-9.,!?]$/.test(prev) &&
+    /^[A-Za-z0-9]/.test(chunk);
+  return needsSpace ? `${prev} ${chunk}` : `${prev}${chunk}`;
+}
+
+const HYDRA_PREFIX_PATTERNS: Array<{ speakerId: string; pattern: RegExp }> = [
+  {
+    speakerId: 'marcus_margin',
+    pattern: /^(?:(?:Marcus(?:\s+Margin)?|CFO)\s*(?:here|speaking)?\s*[:\-—]\s*)+/i,
+  },
+  {
+    speakerId: 'vivian_vision',
+    pattern: /^(?:(?:Vivian(?:\s+Vision)?|VP\s*Product)\s*(?:here|speaking)?\s*[:\-—]\s*)+/i,
+  },
+  {
+    speakerId: 'edward_stability',
+    pattern: /^(?:(?:Edward(?:\s+Stability)?|Principal\s*SRE)\s*(?:here|speaking)?\s*[:\-—]\s*)+/i,
+  },
+];
+
+function resolveHydraSpeakerFromReply(
+  runId: string,
+  encounterId: EncounterId,
+  rawText: string,
+  ws: WebSocket,
+  fallbackMeta: { speakerId: string; speakerName: string }
+): { speakerId: string; speakerName: string; cleanText: string } {
+  if (encounterId !== 'hydra') {
+    return { ...fallbackMeta, cleanText: rawText };
+  }
+
+  let matchedSpeakerId: string | null = null;
+  let cleanText = rawText.trim();
+
+  for (const { speakerId, pattern } of HYDRA_PREFIX_PATTERNS) {
+    if (pattern.test(cleanText)) {
+      matchedSpeakerId = speakerId;
+      cleanText = cleanText.replace(pattern, '').trim();
+      break;
+    }
+  }
+
+  if (!matchedSpeakerId) {
+    return { ...fallbackMeta, cleanText };
+  }
+
+  const panelist = HYDRA_PANELISTS.find((p) => p.id === matchedSpeakerId);
+  if (!panelist) {
+    return { ...fallbackMeta, cleanText };
+  }
+
+  const latestRun = store.getRun(runId);
+  if (latestRun && latestRun.encounters.hydra?.activeSpeakerId !== panelist.id) {
+    const reduced = reduceRunState(latestRun, {
+      id: `evt_spk_${crypto.randomUUID()}`,
+      runId,
+      encounterId: 'hydra',
+      seq: latestRun.revision + 1,
+      kind: 'SET_ACTIVE_SPEAKER',
+      at: Date.now(),
+      payload: { speakerId: panelist.id },
+    });
+    if (reduced.accepted) {
+      store.setRun(reduced.state);
+      sendWs(ws, { type: 'run.state', runState: reduced.state });
+    }
+  }
+
+  return {
+    speakerId: panelist.id,
+    speakerName: panelist.name,
+    cleanText: cleanText || rawText.trim(),
+  };
+}
+
 export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
 
@@ -128,7 +233,29 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
       let pendingModelTranscript = '';
       let userSpeechStartedAt = 0;
       let lastEvaluatedTurnId: string | null = null;
+      let lastEmittedStatus: string | null = null;
+      let lastEmittedSpeakerId: string | null = null;
       let isClosing = false;
+
+      const emitStatus = (
+        status: NonNullable<ServerWsMessage['status']>,
+        speakerMeta?: { speakerId: string; speakerName: string },
+        message?: string
+      ) => {
+        const nextSpeakerId = speakerMeta?.speakerId ?? null;
+        if (!message && lastEmittedStatus === status && lastEmittedSpeakerId === nextSpeakerId) {
+          return;
+        }
+        lastEmittedStatus = status;
+        lastEmittedSpeakerId = nextSpeakerId;
+        sendWs(ws, {
+          type: 'server.status',
+          status,
+          speakerId: speakerMeta?.speakerId,
+          speakerName: speakerMeta?.speakerName,
+          message,
+        });
+      };
 
       const closeLiveSession = () => {
         if (liveSession) {
@@ -219,7 +346,7 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
           generationId += 1;
           pendingModelTranscript = '';
           sendWs(ws, { type: 'audio.flush', generationId });
-          sendWs(ws, { type: 'server.status', status: muted ? 'muted' : 'listening' });
+          emitStatus(muted ? 'muted' : 'listening', speakerMeta);
         }
 
         // 2. Input audio transcription (user speech)
@@ -227,7 +354,10 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
           if (!userSpeechStartedAt) {
             userSpeechStartedAt = Date.now();
           }
-          pendingUserTranscript += content.inputTranscription.text;
+          pendingUserTranscript = mergeTranscriptChunk(
+            pendingUserTranscript,
+            content.inputTranscription.text
+          );
           sendWs(ws, {
             type: 'transcript.partial',
             isUser: true,
@@ -268,18 +398,16 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
             }
           }
           if (hasAudio) {
-            sendWs(ws, {
-              type: 'server.status',
-              status: 'speaking',
-              speakerId: speakerMeta.speakerId,
-              speakerName: speakerMeta.speakerName,
-            });
+            emitStatus('speaking', speakerMeta);
           }
         }
 
         // 4. Output audio transcription (boss speech)
         if (content.outputTranscription?.text) {
-          pendingModelTranscript += content.outputTranscription.text;
+          pendingModelTranscript = mergeTranscriptChunk(
+            pendingModelTranscript,
+            content.outputTranscription.text
+          );
           sendWs(ws, {
             type: 'transcript.partial',
             isUser: false,
@@ -291,33 +419,40 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
 
         // 5. Turn complete
         if (content.turnComplete) {
-          const finalReply = pendingModelTranscript.trim();
+          const rawFinalReply = pendingModelTranscript.trim();
           pendingModelTranscript = '';
-          if (finalReply) {
+          let finalSpeakerMeta = speakerMeta;
+          if (rawFinalReply) {
+            const resolved = resolveHydraSpeakerFromReply(
+              runId,
+              activeEncounterId,
+              rawFinalReply,
+              ws,
+              speakerMeta
+            );
+            finalSpeakerMeta = {
+              speakerId: resolved.speakerId,
+              speakerName: resolved.speakerName,
+            };
             sendWs(ws, {
               type: 'transcript.final',
               isUser: false,
-              text: finalReply,
-              speakerId: speakerMeta.speakerId,
-              speakerName: speakerMeta.speakerName,
+              text: resolved.cleanText,
+              speakerId: resolved.speakerId,
+              speakerName: resolved.speakerName,
             });
             // Attach boss reply to the last evaluated turn if available
             const latest = store.getRun(runId);
             if (latest && lastEvaluatedTurnId) {
               const turn = latest.turns.find((t) => t.turnId === lastEvaluatedTurnId);
               if (turn && !turn.npcReply) {
-                turn.npcReply = finalReply;
+                turn.npcReply = resolved.cleanText;
                 store.setRun(latest);
               }
             }
           }
           generationId += 1;
-          sendWs(ws, {
-            type: 'server.status',
-            status: muted ? 'muted' : 'listening',
-            speakerId: speakerMeta.speakerId,
-            speakerName: speakerMeta.speakerName,
-          });
+          emitStatus(muted ? 'muted' : 'listening', finalSpeakerMeta);
         }
       };
 
@@ -499,12 +634,7 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
             const speakerMeta = getActiveSpeakerMeta(currentRun, activeEncounterId);
 
             sendWs(ws, { type: 'transcript.final', isUser: true, text });
-            sendWs(ws, {
-              type: 'server.status',
-              status: 'thinking',
-              speakerId: speakerMeta.speakerId,
-              speakerName: speakerMeta.speakerName,
-            });
+            emitStatus('thinking', speakerMeta);
 
             if (mode === 'live' && liveSession) {
               // Evaluate turn via Decisions API and forward text to Gemini Live for spoken response
@@ -523,14 +653,24 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
                   text,
                   selectedArtifacts
                 );
+                const resolved = resolveHydraSpeakerFromReply(
+                  runId,
+                  activeEncounterId,
+                  fallback.reply,
+                  ws,
+                  speakerMeta
+                );
                 sendWs(ws, {
                   type: 'transcript.final',
                   isUser: false,
-                  text: fallback.reply,
-                  speakerId: speakerMeta.speakerId,
-                  speakerName: speakerMeta.speakerName,
+                  text: resolved.cleanText,
+                  speakerId: resolved.speakerId,
+                  speakerName: resolved.speakerName,
                 });
-                sendWs(ws, { type: 'server.status', status: 'text_fallback' });
+                emitStatus('text_fallback', {
+                  speakerId: resolved.speakerId,
+                  speakerName: resolved.speakerName,
+                });
               }
             } else {
               // Pure text fallback mode: evaluate turn + generate boss reply in parallel
@@ -539,12 +679,20 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
                 generateTextFallbackReply(currentRun, activeEncounterId, text, selectedArtifacts),
               ]);
 
+              const resolved = resolveHydraSpeakerFromReply(
+                runId,
+                activeEncounterId,
+                replyRes.reply,
+                ws,
+                speakerMeta
+              );
+
               if (evalRes) {
                 const latest = store.getRun(runId);
                 if (latest) {
                   const turn = latest.turns.find((t) => t.turnId === evalRes.turnId);
                   if (turn) {
-                    turn.npcReply = replyRes.reply;
+                    turn.npcReply = resolved.cleanText;
                     store.setRun(latest);
                   }
                 }
@@ -553,15 +701,13 @@ export function attachLiveWebSocketServer(httpServer: http.Server): WebSocketSer
               sendWs(ws, {
                 type: 'transcript.final',
                 isUser: false,
-                text: replyRes.reply,
-                speakerId: speakerMeta.speakerId,
-                speakerName: speakerMeta.speakerName,
+                text: resolved.cleanText,
+                speakerId: resolved.speakerId,
+                speakerName: resolved.speakerName,
               });
-              sendWs(ws, {
-                type: 'server.status',
-                status: 'text_fallback',
-                speakerId: speakerMeta.speakerId,
-                speakerName: speakerMeta.speakerName,
+              emitStatus('text_fallback', {
+                speakerId: resolved.speakerId,
+                speakerName: resolved.speakerName,
               });
             }
             break;

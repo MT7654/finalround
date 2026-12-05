@@ -143,8 +143,8 @@ async function main() {
       if (msg.type === 'server.status' && msg.status) {
         report.liveStatusHistory.push(msg.status);
       } else if (msg.type === 'transcript.final' || msg.type === 'transcript.partial') {
-        if (msg.isUser && msg.text) report.inputTranscript += (report.inputTranscript ? ' ' : '') + msg.text;
-        if (!msg.isUser && msg.text) report.outputTranscript += (report.outputTranscript ? ' ' : '') + msg.text;
+        if (msg.isUser && msg.text) report.inputTranscript = msg.text;
+        if (!msg.isUser && msg.text) report.outputTranscript = msg.text;
       } else if (msg.type === 'audio.chunk' && msg.data) {
         if (report.firstOutputAudioMs < 0 && streamFinishedAt > 0) {
           report.firstOutputAudioMs = Date.now() - streamFinishedAt;

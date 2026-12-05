@@ -98,7 +98,7 @@ export const App: React.FC = () => {
       } else if (key === 'm') {
         e.preventDefault();
         toggleMuted();
-      } else if (key === 'd') {
+      } else if (key === 't') {
         e.preventDefault();
         setDebugDrawerOpen(!debugDrawerOpen);
       } else if (key === 'e') {

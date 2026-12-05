@@ -820,6 +820,14 @@ textarea:focus-visible,
   gap: 0.6rem;
 }
 
+@media (max-width: 900px) {
+  .challenge-dock {
+    width: 256px;
+    max-height: calc(100vh - 340px);
+    padding: 0.6rem 0.7rem;
+  }
+}
+
 .fact-chip {
   width: 100%;
   text-align: left;
@@ -1167,6 +1175,11 @@ textarea:focus-visible,
   border-color: var(--crimson);
   background: var(--crimson-soft);
   color: #fca5a5;
+}
+
+.rank-stamp.rank-RETRY .rank-letter {
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
 }
 
 .rank-letter {

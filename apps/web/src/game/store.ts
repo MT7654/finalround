@@ -20,6 +20,7 @@ export interface CaptionEntry {
   speaker: string;
   text: string;
   isUser: boolean;
+  isPartial?: boolean;
   at: number;
 }
 
@@ -576,22 +577,20 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             const speaker = msg.isUser
               ? 'Alex Morgan'
               : msg.speakerName ?? BOSSES[encounterId].name;
+            const isPartial = msg.type === 'transcript.partial';
             const entry: CaptionEntry = {
               id: makeId('cap'),
               speaker,
               text: msg.text,
               isUser: Boolean(msg.isUser),
+              isPartial,
               at: Date.now(),
             };
             set((prev) => {
               const list = [...prev.captions];
-              // Replace trailing partial from same speaker if partial
-              if (
-                msg.type === 'transcript.partial' &&
-                list.length > 0 &&
-                list[list.length - 1].speaker === speaker &&
-                Date.now() - list[list.length - 1].at < 2500
-              ) {
+              const last = list[list.length - 1];
+              // Replace trailing partial entry from the same side (user or boss)
+              if (last && last.isPartial && last.isUser === entry.isUser) {
                 list[list.length - 1] = entry;
               } else {
                 list.push(entry);

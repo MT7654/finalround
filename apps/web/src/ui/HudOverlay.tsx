@@ -462,10 +462,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           <button
             type="button"
             className={`cinema-strip-btn ${debugDrawerOpen ? 'active' : ''}`}
-            title="Decisions Telemetry Trace (D)"
+            title="Decisions Telemetry Trace (T)"
             onClick={() => setDebugDrawerOpen(!debugDrawerOpen)}
           >
-            [D] Trace
+            [T] Trace
           </button>
 
           {isEncounterActive && (
