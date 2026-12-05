@@ -2,7 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
-import type { EncounterState } from '@final-round/shared';
+import type { EncounterState, RunState } from '@final-round/shared';
 import { GlbModel } from '../components/GlbModel';
 import { StylizedHumanoid, type CharacterPreset } from '../characters/StylizedHumanoid';
 import {
@@ -10,6 +10,41 @@ import {
   getParquetFloorTextures,
   getWainscotingWallTexture,
 } from './noirTextures';
+
+type HydraPillarsLike =
+  | string[]
+  | { efficiency?: string; growth?: string; resilience?: string }
+  | Array<{ label?: string; name?: string }>;
+
+type RunStateWithCareer = RunState & {
+  careerPlan?: {
+    hydraPillars?: HydraPillarsLike;
+  };
+};
+
+function resolveHydraPillarLabels(runState?: RunState): [string, string, string] {
+  const pillars = (runState as RunStateWithCareer | undefined)?.careerPlan?.hydraPillars;
+  if (!pillars) return ['EFFICIENCY', 'GROWTH', 'RESILIENCE'];
+  if (Array.isArray(pillars) && pillars.length >= 3) {
+    const names = pillars.slice(0, 3).map((item) => {
+      if (typeof item === 'string') return item.toUpperCase();
+      return (item?.label ?? item?.name ?? '').toUpperCase();
+    });
+    return [
+      names[0] || 'EFFICIENCY',
+      names[1] || 'GROWTH',
+      names[2] || 'RESILIENCE',
+    ];
+  }
+  if (!Array.isArray(pillars)) {
+    return [
+      (pillars.efficiency || 'EFFICIENCY').toUpperCase(),
+      (pillars.growth || 'GROWTH').toUpperCase(),
+      (pillars.resilience || 'RESILIENCE').toUpperCase(),
+    ];
+  }
+  return ['EFFICIENCY', 'GROWTH', 'RESILIENCE'];
+}
 
 interface BudgetBarProps {
   label: string;
@@ -146,17 +181,20 @@ const EXECUTIVE_SEATS: ExecutiveSeat[] = [
 ];
 
 export interface HydraWarRoomSceneProps {
+  runState?: RunState;
   encounter: EncounterState;
   npcMouthOpenRef: React.MutableRefObject<number>;
   reducedMotion: boolean;
 }
 
 export function HydraWarRoomScene({
+  runState,
   encounter,
   npcMouthOpenRef,
   reducedMotion,
 }: HydraWarRoomSceneProps) {
   const { camera } = useThree();
+  const pillarLabels = useMemo(() => resolveHydraPillarLabels(runState), [runState]);
 
   const { floorMap, floorRoughness, wallTex, woodTex } = useMemo(() => {
     const parquet = getParquetFloorTextures();
@@ -314,42 +352,39 @@ export function HydraWarRoomScene({
 
       {/* Three Live 3D Holographic $100k Budget Bars rising from the table */}
       <HolographicBudgetBar
-        label="EFFICIENCY"
+        label={pillarLabels[0]}
         value={alloc.efficiency}
         color="#f59e0b"
         position={[-0.82, 0.85, -0.35]}
         reducedMotion={reducedMotion}
       />
       <HolographicBudgetBar
-        label="GROWTH"
+        label={pillarLabels[1]}
         value={alloc.growth}
         color="#14b8a6"
         position={[0, 0.85, -0.82]}
         reducedMotion={reducedMotion}
       />
       <HolographicBudgetBar
-        label="RESILIENCE"
+        label={pillarLabels[2]}
         value={alloc.resilience}
         color="#8b5cf6"
         position={[0.82, 0.85, -0.35]}
         reducedMotion={reducedMotion}
       />
 
-      {/* Three Distinct Animated Executives */}
+      {/* Three Distinct Animated Executives in Blender Executive Swivel Chairs */}
       {EXECUTIVE_SEATS.map((seat) => {
         const npc = encounter.npcs[seat.id];
         const isActiveSpeaker = encounter.activeSpeakerId === seat.id;
         return (
           <group key={seat.id} position={seat.position} rotation={[0, seat.rotationY, 0]}>
-            {/* Executive Mahogany & Leather Chair */}
-            <mesh castShadow receiveShadow position={[0, 0.48, -0.18]}>
-              <boxGeometry args={[0.62, 0.96, 0.14]} />
-              <meshStandardMaterial color="#2a1610" roughness={0.46} metalness={0.12} />
-            </mesh>
-            <mesh castShadow receiveShadow position={[0, 0.24, 0]}>
-              <boxGeometry args={[0.58, 0.48, 0.56]} />
-              <meshStandardMaterial color="#1f110c" roughness={0.5} />
-            </mesh>
+            {/* Blender Bespoke High-Back Tufted Leather Executive Swivel Chair */}
+            <GlbModel
+              url="/models/exec_chair.glb"
+              position={[0, 0, -0.06]}
+              groundAlign
+            />
 
             <StylizedHumanoid
               preset={seat.preset}

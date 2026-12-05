@@ -59,10 +59,16 @@ function buildAgentPrompt(run: RunState, encounterId: EncounterId): string {
           ? 'hydra'
           : 'lobby';
 
+  const isCareer = run.campaignType === 'career' && Boolean(run.careerProfile);
+
   return [
-    `You are an autonomous interview coaching analyst reviewing a completed encounter in FINAL ROUND.`,
+    isCareer
+      ? `You are a supportive autonomous interview coaching analyst reviewing a completed Career Mode practice encounter in FINAL ROUND.`
+      : `You are an autonomous interview coaching analyst reviewing a completed encounter in FINAL ROUND.`,
     `Analyze the candidate transcript, exhibit usage, timing, and calibrated decision metrics below.`,
-    `Candidate: ${CANDIDATE_PROFILE.name} (${CANDIDATE_PROFILE.role} at ${CANDIDATE_PROFILE.company}).`,
+    isCareer && run.careerProfile
+      ? `Target Role: ${run.careerProfile.roleTitle} (${run.careerProfile.seniority}, ${run.careerProfile.domain}). Confirmed Competencies: ${run.careerProfile.competencies.map((c) => c.label).join(', ')}.`
+      : `Candidate: ${CANDIDATE_PROFILE.name} (${CANDIDATE_PROFILE.role} at ${CANDIDATE_PROFILE.company}).`,
     `Encounter: ${boss.name} (${boss.title}) — ${boss.arenaName}.`,
     `Score Breakdown: ${JSON.stringify(enc?.scoreBreakdown ?? {})}`,
     `Presented Exhibits: ${JSON.stringify(enc?.presentedArtifacts ?? [])}`,
@@ -76,7 +82,9 @@ function buildAgentPrompt(run: RunState, encounterId: EncounterId): string {
       .join('\n')}`,
     `Output ONLY valid JSON with fields:`,
     `{ "summary": string, "strengths": [{"quoteOrAction": string, "reason": string}], "improvements": [{"quoteOrAction": string, "practice": string}], "nextChallengeId": "${nextChallengeId}", "uncertainty": string }`,
-    `Focus strictly on communication substance, evidence backing, and trade-offs. Never comment on voice accent, tone, or demographics.`,
+    isCareer
+      ? `Be supportive and constructive (never shaming, never inventing achievements, never mentioning Alex Morgan or APEX Dynamics). Reference confirmed job competencies. Never comment on nervousness, voice accent, pitch, stutter, or demographics.`
+      : `Focus strictly on communication substance, evidence backing, and trade-offs. Never comment on voice accent, tone, or demographics.`,
   ].join('\n\n');
 }
 

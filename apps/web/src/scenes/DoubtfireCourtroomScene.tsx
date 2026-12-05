@@ -249,17 +249,13 @@ export function DoubtfireCourtroomScene({
         </group>
       ))}
 
-      {/* Mahogany & Brass Witness Stand Rail in foreground */}
-      <group position={[-0.3, 0, 1.05]}>
-        <mesh castShadow receiveShadow position={[0, 0.52, 0]}>
-          <boxGeometry args={[2.1, 1.04, 0.16]} />
-          <meshStandardMaterial map={woodTex} roughness={0.44} metalness={0.12} />
-        </mesh>
-        <mesh position={[0, 1.06, 0]}>
-          <boxGeometry args={[2.22, 0.06, 0.22]} />
-          <meshStandardMaterial color="#c89b4b" metalness={0.85} roughness={0.22} />
-        </mesh>
-      </group>
+      {/* Blender Bespoke Mahogany Witness Evidence Podium with Brass Rail & Reading Lamp */}
+      <GlbModel
+        url="/models/witness_podium.glb"
+        position={[-0.35, 0, 0.92]}
+        rotation={[0, Math.PI, 0]}
+        groundAlign
+      />
 
       {/* L.A. Noire Over-the-Shoulder Foreground Silhouette: Alex Morgan at Witness Stand */}
       <StylizedHumanoid
@@ -274,6 +270,14 @@ export function DoubtfireCourtroomScene({
 
       {/* Blender Bespoke Mahogany Courtroom Bench (with Twin Green Banker's Lamps) */}
       <GlbModel url="/models/courtroom_bench.glb" position={[0, 0, -2.0]} groundAlign />
+
+      {/* High-Back Leather Executive Swivel Chair behind Ms. Doubtfire */}
+      <GlbModel
+        url="/models/exec_chair.glb"
+        position={[0, 0.36, -2.68]}
+        rotation={[0, 0, 0]}
+        groundAlign={false}
+      />
 
       {/* Ms. Doubtfire behind the bench */}
       <StylizedHumanoid

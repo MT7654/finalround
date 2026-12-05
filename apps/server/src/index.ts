@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { attachLiveWebSocketServer } from './live/liveBridge.js';
 import { store } from './persistence/store.js';
 import { createApiRouter } from './routes/api.js';
+import { createCareerRouter } from './routes/career.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,6 +26,7 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 
 // API & health routes
+app.use('/api/career', createCareerRouter());
 app.use(createApiRouter());
 
 // Serve static built frontend from apps/web/dist when present (SPA fallback)

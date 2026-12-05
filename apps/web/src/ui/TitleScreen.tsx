@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MicOff, Volume2 } from 'lucide-react';
+import { Briefcase, Keyboard, Mic, MicOff, Play, RotateCcw, Sparkles, Volume2 } from 'lucide-react';
 import { CANDIDATE_PROFILE, type DifficultyMode } from '@final-round/shared';
 import { audioEngine } from '../audio/audioEngine';
 import { useGameStore } from '../game/store';
 
-const DIFFICULTY_CYCLE: DifficultyMode[] = ['story', 'standard', 'nightmare', 'relaxed'];
+const DIFFICULTY_CYCLE: DifficultyMode[] = ['relaxed', 'standard', 'nightmare', 'story'];
 
 const DIFFICULTY_LABELS: Record<DifficultyMode, string> = {
-  story: 'STORY',
+  relaxed: 'WARM-UP',
   standard: 'STANDARD',
   nightmare: 'NIGHTMARE',
-  relaxed: 'RELAXED',
+  story: 'STORY',
 };
 
 export const TitleScreen: React.FC = () => {
@@ -24,11 +24,11 @@ export const TitleScreen: React.FC = () => {
     setMicConsent,
     capabilities,
     fetchCapabilities,
+    setCareerSetupOpen,
   } = useGameStore();
 
-  const [selectedMode, setSelectedMode] = useState<DifficultyMode>('story');
+  const [selectedMode, setSelectedMode] = useState<DifficultyMode>('relaxed');
   const [micDrawerOpen, setMicDrawerOpen] = useState(false);
-  const [briefingOpen, setBriefingOpen] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [testingMic, setTestingMic] = useState(false);
@@ -48,7 +48,12 @@ export const TitleScreen: React.FC = () => {
     setMicLevel(0);
   };
 
-  const handleStartVoice = async () => {
+  const handleOpenCareerMode = () => {
+    stopMicPreview();
+    setCareerSetupOpen(true);
+  };
+
+  const handleStartStoryVoice = async () => {
     setMicError(null);
     stopMicPreview();
     const perm = await audioEngine.requestMicPermission();
@@ -61,7 +66,7 @@ export const TitleScreen: React.FC = () => {
     await initNewRun(selectedMode);
   };
 
-  const handleStartText = async () => {
+  const handleStartStoryText = async () => {
     stopMicPreview();
     setMicConsent('text_only');
     await initNewRun(selectedMode);
@@ -83,7 +88,6 @@ export const TitleScreen: React.FC = () => {
       setMicDrawerOpen(false);
       return;
     }
-    setBriefingOpen(false);
     setMicDrawerOpen(true);
     setMicError(null);
     const res = await audioEngine.requestMicPermission();
@@ -99,52 +103,92 @@ export const TitleScreen: React.FC = () => {
     });
   };
 
-  const handleToggleBriefing = () => {
-    if (!briefingOpen) {
-      stopMicPreview();
-      setMicDrawerOpen(false);
-    }
-    setBriefingOpen((prev) => !prev);
-  };
-
   const savedExists = hasSavedRun();
 
   return (
     <div className="noir-title-overlay">
       <div className="noir-grain" aria-hidden="true" />
+      <div className="p5-title-slash" aria-hidden="true" />
 
-      <aside className="noir-menu-column">
+      <aside className="noir-menu-column" style={{ width: 'min(540px, 100%)' }}>
         <div>
-          <div className="noir-title-brand">
-            <div className="eyebrow">APEX DYNAMICS // CASE NO. 2026-AR</div>
+          <div className="noir-title-brand" style={{ marginBottom: '1.5rem' }}>
+            <div className="eyebrow" style={{ color: '#ff3b3f' }}>
+              APEX DYNAMICS // INTERVIEW BOSS BATTLE SIMULATOR
+            </div>
             <h1 className="noir-title-main">
               FINAL <span>ROUND</span>
             </h1>
             <div className="noir-brass-rule" />
-            <div className="noir-title-sub">SIX INTERVIEWS · ONE JOB</div>
+            <div className="noir-title-sub">SIX INTERVIEWS · ONE JOB · ZERO FLUFF</div>
           </div>
 
-          <nav className="noir-menu-list" aria-label="Main Menu">
+          {/* Two Clear Coexisting Entry Cards */}
+          <div className="p5-entry-grid">
+            {/* 1. Primary Career Mode Entry */}
             <button
               type="button"
-              className="noir-menu-item primary"
+              className="p5-entry-card career-primary"
               disabled={loading}
-              onClick={() => void handleStartVoice()}
+              onClick={handleOpenCareerMode}
             >
-              <span>{loading ? 'INITIALIZING CASE...' : 'NEW CAMPAIGN (VOICE)'}</span>
-              <span className="noir-menu-meta">LIVE MIC</span>
+              <span className="p5-entry-tag">
+                <Sparkles size={10} style={{ verticalAlign: '-1px', marginRight: '0.25rem' }} />
+                RECOMMENDED · CAREER MODE
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <strong style={{ fontSize: '1.08rem', letterSpacing: '0.02em' }}>
+                  Prepare for a Real Interview (Career Mode)
+                </strong>
+                <Briefcase size={18} color="#ffd43b" />
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.32rem', lineHeight: 1.45 }}>
+                Paste any job posting to build a private, editable rehearsal across all 3 bosses
+                with Warm-up pacing and optional grounding check-in.
+              </div>
             </button>
 
-            <button
-              type="button"
-              className="noir-menu-item"
-              disabled={loading}
-              onClick={() => void handleStartText()}
-            >
-              <span>NEW CAMPAIGN (TEXT MODE)</span>
-              <span className="noir-menu-meta">KEYBOARD</span>
-            </button>
+            {/* 2. Quick Play APEX Story Campaign */}
+            <div className="p5-entry-card" style={{ cursor: 'default' }}>
+              <span className="p5-entry-tag story">QUICK PLAY · STORY CAMPAIGN</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <strong style={{ fontSize: '1rem' }}>APEX Dynamics Story Campaign</strong>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleCycleDifficulty}
+                  title="Cycle difficulty mode"
+                >
+                  MODE: {DIFFICULTY_LABELS[selectedMode]}
+                </button>
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: '0.28rem 0 0.7rem', lineHeight: 1.4 }}>
+                Play as {CANDIDATE_PROFILE.name} in the fictional APEX Lobby. Explore 6 intel files
+                and challenge Mr. Deadline, Ms. Doubtfire, and the Hydra Panel.
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={loading}
+                  onClick={() => void handleStartStoryVoice()}
+                >
+                  <Mic size={13} /> {loading ? 'Starting...' : 'Play (Voice)'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={loading}
+                  onClick={() => void handleStartStoryText()}
+                >
+                  <Keyboard size={13} /> Play (Text Mode)
+                </button>
+              </div>
+            </div>
+          </div>
 
+          {/* Compact Utility Menu Links */}
+          <nav className="noir-menu-list" aria-label="Session utilities">
             {savedExists && (
               <button
                 type="button"
@@ -152,26 +196,21 @@ export const TitleScreen: React.FC = () => {
                 disabled={loading}
                 onClick={() => void handleContinue()}
               >
-                <span>CONTINUE CASE</span>
-                <span className="noir-menu-meta">SAVED RUN</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <RotateCcw size={14} /> CONTINUE SAVED CASE
+                </span>
+                <span className="noir-menu-meta">RESUME</span>
               </button>
             )}
-
-            <button
-              type="button"
-              className="noir-menu-item"
-              onClick={handleCycleDifficulty}
-            >
-              <span>DIFFICULTY</span>
-              <span className="noir-menu-meta">{DIFFICULTY_LABELS[selectedMode]}</span>
-            </button>
 
             <button
               type="button"
               className={`noir-menu-item ${micDrawerOpen ? 'active' : ''}`}
               onClick={() => void handleToggleMicCheck()}
             >
-              <span>AUDIO &amp; MIC CHECK</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Play size={13} /> AUDIO &amp; MIC CHECK
+              </span>
               <span className="noir-menu-meta">
                 {micConsent === 'granted' ? 'READY' : micConsent === 'denied' ? 'BLOCKED' : 'TEST'}
               </span>
@@ -214,42 +253,15 @@ export const TitleScreen: React.FC = () => {
                 )}
               </div>
             )}
-
-            <button
-              type="button"
-              className={`noir-menu-item ${briefingOpen ? 'active' : ''}`}
-              onClick={handleToggleBriefing}
-            >
-              <span>CASE BRIEFING</span>
-              <span className="noir-menu-meta">{briefingOpen ? 'HIDE' : 'OPEN'}</span>
-            </button>
-
-            {briefingOpen && (
-              <div className="noir-inline-drawer" style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                <div style={{ color: 'var(--brass-bright)', fontWeight: 600, marginBottom: '0.3rem' }}>
-                  CANDIDATE: {CANDIDATE_PROFILE.name.toUpperCase()}
-                </div>
-                <p style={{ margin: '0 0 0.45rem' }}>
-                  Move through the <strong>APEX Lobby</strong> (<span className="mono">WASD</span>)
-                  and press <span className="mono">E</span> to inspect case files and collect
-                  verified Portfolio Exhibits.
-                </p>
-                <p style={{ margin: 0 }}>
-                  Board the <strong>APEX Elevator</strong> to face Mr. Deadline (F20), Ms. Doubtfire
-                  (F42), and the Three-Headed Hydra (F55). Substantiate every claim — never inflate
-                  facts.
-                </p>
-              </div>
-            )}
           </nav>
 
           {error && (
             <div
               role="alert"
               style={{
-                marginTop: '0.8rem',
+                marginTop: '0.7rem',
                 padding: '0.55rem 0.75rem',
-                borderLeft: '2px solid var(--crimson)',
+                borderLeft: '3px solid var(--p5-red)',
                 background: 'rgba(127, 29, 29, 0.55)',
                 color: '#fecaca',
                 fontSize: '0.76rem',
@@ -261,9 +273,6 @@ export const TitleScreen: React.FC = () => {
         </div>
 
         <div className="noir-title-footer">
-          <div>
-            CANDIDATE: {CANDIDATE_PROFILE.name.toUpperCase()} · ASSOC. PRODUCT &amp; OPS STRATEGIST
-          </div>
           <div>
             ENGINE: {capabilities ? 'GEMINI LIVE + DECISIONS ONLINE' : 'STANDBY'} · TEXT FALLBACK ALWAYS AVAILABLE
           </div>

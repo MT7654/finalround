@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Sparkles, Text } from '@react-three/drei';
 import * as THREE from 'three';
-import { ARTIFACTS, type Artifact } from '@final-round/shared';
+import { ARTIFACTS, type Artifact, type RunState } from '@final-round/shared';
 import { GlbModel } from '../components/GlbModel';
 import { ThirdPersonPlayer } from '../controls/ThirdPersonPlayer';
 import {
@@ -12,6 +12,33 @@ import {
   getSignboardTexture,
   getWainscotingWallTexture,
 } from './noirTextures';
+
+interface CareerArtifactOverride {
+  id?: string;
+  title?: string;
+  origin?: string;
+  sourceBadge?: string;
+  publicSource?: string;
+}
+
+interface CareerEncounterLike {
+  encounterId?: string;
+  title?: string;
+  bossName?: string;
+  artifacts?: CareerArtifactOverride[];
+}
+
+interface CareerPlanLike {
+  roleTitle?: string;
+  companyName?: string;
+  artifacts?: CareerArtifactOverride[];
+  encounters?: CareerEncounterLike[] | Record<string, CareerEncounterLike>;
+}
+
+type RunStateWithCareer = RunState & {
+  campaignType?: 'story' | 'career';
+  careerPlan?: CareerPlanLike;
+};
 
 const PORTAL_POSITION: [number, number, number] = [0, 0, -6.8];
 
@@ -121,6 +148,8 @@ function FrostedOfficeDoor({
 
 interface ArtifactPedestalProps {
   artifact: Artifact;
+  displayTitle: string;
+  originBadge?: string;
   discovered: boolean;
   isNearby: boolean;
   onInteract: (id: string) => void;
@@ -130,6 +159,8 @@ interface ArtifactPedestalProps {
 
 function ArtifactPedestal({
   artifact,
+  displayTitle,
+  originBadge,
   discovered,
   isNearby,
   onInteract,
@@ -265,7 +296,27 @@ function ArtifactPedestal({
 
       {/* Floating diegetic label when nearby or hovered */}
       {(isNearby || hovered) && (
-        <group position={[0, artifact.position[1] + 0.52, 0]}>
+        <group position={[0, artifact.position[1] + 0.56, 0]}>
+          {originBadge && (
+            <Text
+              position={[0, 0.16, 0]}
+              fontSize={0.085}
+              color={
+                originBadge === 'POSTING'
+                  ? '#38bdf8'
+                  : originBadge === 'USER'
+                  ? '#34d399'
+                  : '#fbbf24'
+              }
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.12}
+              outlineWidth={0.01}
+              outlineColor="#14100d"
+            >
+              {`[${originBadge}]`}
+            </Text>
+          )}
           <Text
             fontSize={0.135}
             color="#fde68a"
@@ -285,7 +336,7 @@ function ArtifactPedestal({
             outlineWidth={0.012}
             outlineColor="#14100d"
           >
-            {artifact.title}
+            {displayTitle}
           </Text>
         </group>
       )}
@@ -294,6 +345,7 @@ function ArtifactPedestal({
 }
 
 export interface LobbySceneProps {
+  runState?: RunState;
   discoveredArtifacts: string[];
   nearbyArtifactId: string | null;
   onNearbyArtifactChange: (id: string | null) => void;
@@ -304,6 +356,7 @@ export interface LobbySceneProps {
 }
 
 export function LobbyScene({
+  runState,
   discoveredArtifacts,
   nearbyArtifactId,
   onNearbyArtifactChange,
@@ -313,6 +366,76 @@ export function LobbyScene({
   reducedMotion,
 }: LobbySceneProps) {
   const lobbyArtifacts = useMemo(() => ARTIFACTS.filter((a) => a.scene === 'lobby'), []);
+
+  const careerMeta = useMemo(() => {
+    const ext = runState as RunStateWithCareer | undefined;
+    const isCareer = ext?.campaignType === 'career' && Boolean(ext?.careerPlan);
+    const plan = ext?.careerPlan;
+
+    const careerList: CareerArtifactOverride[] = [];
+    const findEncounter = (id: string): CareerEncounterLike | undefined => {
+      if (!plan?.encounters) return undefined;
+      if (Array.isArray(plan.encounters)) {
+        return plan.encounters.find((e) => e?.encounterId === id);
+      }
+      return plan.encounters[id];
+    };
+
+    if (isCareer && plan) {
+      if (Array.isArray(plan.artifacts)) {
+        careerList.push(...plan.artifacts);
+      }
+      if (plan.encounters) {
+        const encList: CareerEncounterLike[] = Array.isArray(plan.encounters)
+          ? plan.encounters
+          : Object.values(plan.encounters);
+        for (const enc of encList) {
+          if (Array.isArray(enc?.artifacts)) {
+            careerList.push(...enc.artifacts);
+          }
+        }
+      }
+    }
+
+    const overrides = new Map<string, { title: string; badge?: string }>();
+    lobbyArtifacts.forEach((art, idx) => {
+      const matched =
+        careerList.find((c) => c.id && c.id === art.id) ?? careerList[idx];
+      if (matched?.title) {
+        const rawBadge = (matched.origin ?? matched.sourceBadge ?? '').toUpperCase();
+        const badge =
+          rawBadge.includes('POST')
+            ? 'POSTING'
+            : rawBadge.includes('USER') || rawBadge.includes('RESUME') || rawBadge.includes('CV')
+            ? 'USER'
+            : rawBadge
+            ? 'SIMULATION'
+            : art.type === 'portfolio'
+            ? 'USER'
+            : 'POSTING';
+        overrides.set(art.id, { title: matched.title, badge });
+      } else if (isCareer) {
+        overrides.set(art.id, {
+          title: art.title,
+          badge: art.type === 'portfolio' ? 'USER' : 'SIMULATION',
+        });
+      }
+    });
+
+    const signboardLines = isCareer && plan
+      ? [
+          `FL 20 · ${(findEncounter('deadline')?.title ?? plan.roleTitle ?? 'PITCH ELEVATOR').slice(0, 26).toUpperCase()}  →`,
+          `FL 42 · ${(findEncounter('doubtfire')?.title ?? 'EVIDENCE AUDIT').slice(0, 26).toUpperCase()}  →`,
+          `FL 55 · ${(findEncounter('hydra')?.title ?? 'STAKEHOLDER PANEL').slice(0, 26).toUpperCase()}  →`,
+        ]
+      : [
+          'INTERVIEW ROOM 20 · MR. DEADLINE  →',
+          'COURTROOM 42 · MS. DOUBTFIRE  →',
+          'WAR ROOM 55 · HYDRA PANEL  →',
+        ];
+
+    return { overrides, signboardLines };
+  }, [runState, lobbyArtifacts]);
 
   const { floorMap, floorRoughness, wallTex, frostedTex, woodTex, signboardTex } = useMemo(() => {
     const parquet = getParquetFloorTextures();
@@ -328,11 +451,7 @@ export function LobbyScene({
     wTex.needsUpdate = true;
     wTex.repeat.set(4, 1);
 
-    const sTex = getSignboardTexture([
-      'INTERVIEW ROOM 20 · MR. DEADLINE  →',
-      'COURTROOM 42 · MS. DOUBTFIRE  →',
-      'WAR ROOM 55 · HYDRA PANEL  →',
-    ]);
+    const sTex = getSignboardTexture(careerMeta.signboardLines);
 
     return {
       floorMap: fMap,
@@ -342,7 +461,7 @@ export function LobbyScene({
       woodTex: getMahoganyWoodTexture(),
       signboardTex: sTex,
     };
-  }, []);
+  }, [careerMeta.signboardLines]);
 
   const [portalHovered, setPortalHovered] = useState(false);
   const [isNearPortal, setIsNearPortal] = useState(false);
@@ -522,18 +641,49 @@ export function LobbyScene({
       {/* Blender Bespoke Mahogany APEX Reception Desk (with Banker's Lamp & Typewriter) */}
       <GlbModel url="/models/apex_lobby_desk.glb" position={[0, 0, -1.2]} groundAlign />
 
+      {/* Art-Deco Tufted Cognac Leather Lounge Chairs framing the Lobby */}
+      <GlbModel
+        url="/models/lobby_lounge_chair.glb"
+        position={[-6.0, 0, 3.6]}
+        rotation={[0, Math.PI * 0.35, 0]}
+        groundAlign
+      />
+      <GlbModel
+        url="/models/lobby_lounge_chair.glb"
+        position={[6.0, 0, 3.6]}
+        rotation={[0, -Math.PI * 0.35, 0]}
+        groundAlign
+      />
+      <GlbModel
+        url="/models/lobby_lounge_chair.glb"
+        position={[-6.1, 0, 0.3]}
+        rotation={[0, Math.PI * 0.5, 0]}
+        groundAlign
+      />
+      <GlbModel
+        url="/models/lobby_lounge_chair.glb"
+        position={[6.1, 0, 0.3]}
+        rotation={[0, -Math.PI * 0.5, 0]}
+        groundAlign
+      />
+
       {/* 6 Physical Interactable Noir Dossiers / Portfolio Binders */}
-      {lobbyArtifacts.map((artifact) => (
-        <ArtifactPedestal
-          key={artifact.id}
-          artifact={artifact}
-          discovered={discoveredArtifacts.includes(artifact.id)}
-          isNearby={nearbyArtifactId === artifact.id}
-          onInteract={onInteractArtifact}
-          reducedMotion={reducedMotion}
-          woodTex={woodTex}
-        />
-      ))}
+      {lobbyArtifacts.map((artifact) => {
+        const override = careerMeta.overrides.get(artifact.id);
+        return (
+          <ArtifactPedestal
+            key={artifact.id}
+            artifact={artifact}
+            displayTitle={override?.title ?? artifact.title}
+            originBadge={override?.badge}
+            discovered={discoveredArtifacts.includes(artifact.id)}
+            isNearby={nearbyArtifactId === artifact.id}
+            onInteract={onInteractArtifact}
+            reducedMotion={reducedMotion}
+            woodTex={woodTex}
+          />
+        );
+      })}
 
       {/* Art-Deco Brass & Glass Elevator Portal at [0, 0, -7.2] */}
       <group

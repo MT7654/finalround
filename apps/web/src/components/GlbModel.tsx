@@ -7,6 +7,15 @@ export const MODEL_URLS = [
   '/models/elevator_panel.glb',
   '/models/courtroom_bench.glb',
   '/models/hydra_war_table.glb',
+  '/models/lobby_lounge_chair.glb',
+  '/models/exec_chair.glb',
+  '/models/witness_podium.glb',
+  '/models/char_alex.glb',
+  '/models/char_deadline.glb',
+  '/models/char_doubtfire.glb',
+  '/models/char_hydra_marcus.glb',
+  '/models/char_hydra_vivian.glb',
+  '/models/char_hydra_edward.glb',
 ] as const;
 
 export function preloadGameModels(): void {

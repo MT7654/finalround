@@ -11,6 +11,7 @@ import { FloorDirectoryModal } from './ui/FloorDirectoryModal';
 import { DecisionsDebugDrawer } from './ui/DecisionsDebugDrawer';
 import { ResultScreen } from './ui/ResultScreen';
 import { SettingsModal } from './ui/SettingsModal';
+import { CareerSetupModal } from './ui/CareerSetupModal';
 
 const noop = () => {};
 
@@ -29,6 +30,8 @@ export const App: React.FC = () => {
     setDebugDrawerOpen,
     settingsOpen,
     setSettingsOpen,
+    careerSetupOpen,
+    setCareerSetupOpen,
     inspectedArtifactId,
     setInspectedArtifactId,
     toggleMuted,
@@ -62,20 +65,23 @@ export const App: React.FC = () => {
     setFloorDirectoryOpen(true);
   }, [setFloorDirectoryOpen]);
 
-  // Global keyboard shortcuts (J, M, D, E, Escape) — ignored while typing in inputs
+  // Global keyboard shortcuts (J, M, D/T, E, Escape) — ignored while typing in inputs
   useEffect(() => {
-    if (screen !== 'playing') return;
-
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable);
 
       if (e.key === 'Escape') {
-        if (inspectedArtifactId) {
+        if (careerSetupOpen) {
+          setCareerSetupOpen(false);
+        } else if (screen !== 'playing') {
+          return;
+        } else if (inspectedArtifactId) {
           setInspectedArtifactId(null);
         } else if (journalOpen) {
           setJournalOpen(false);
@@ -89,7 +95,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (isTyping) return;
+      if (screen !== 'playing' || isTyping) return;
 
       const key = e.key.toLowerCase();
       if (key === 'j') {
@@ -116,6 +122,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     screen,
+    careerSetupOpen,
     inspectedArtifactId,
     journalOpen,
     floorDirectoryOpen,
@@ -123,6 +130,7 @@ export const App: React.FC = () => {
     settingsOpen,
     nearbyArtifactId,
     nearPortal,
+    setCareerSetupOpen,
     setInspectedArtifactId,
     setJournalOpen,
     setFloorDirectoryOpen,
@@ -172,6 +180,9 @@ export const App: React.FC = () => {
           <SettingsModal />
         </>
       )}
+
+      {/* Career Mode Setup Modal — accessible from both Title Screen and Lobby HUD */}
+      <CareerSetupModal />
 
       {error && isPlaying && (
         <div className="error-banner" role="alert">

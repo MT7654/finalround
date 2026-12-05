@@ -5,6 +5,7 @@ import {
   CANDIDATE_PROFILE,
   FeedbackReportSchema,
   HYDRA_PANELISTS,
+  findCareerArtifact,
   type EncounterId,
   type FeedbackReport,
   type RunState,
@@ -141,6 +142,27 @@ export function buildDeterministicFeedback(run: RunState, encounterId: Encounter
   }
 
   const rankLabel = breakdown ? `Rank ${breakdown.rank} (${breakdown.weightedTotal}/100)` : 'completed';
+  if (run.campaignType === 'career' && run.careerProfile) {
+    const roleLabel = run.careerProfile.roleTitle;
+    const topComp = run.careerProfile.competencies[0]?.label ?? roleLabel;
+    const careerSummary =
+      breakdown?.rank === 'RETRY'
+        ? `Good practice rep for ${roleLabel} against ${boss.name} (${rankLabel}). ${breakdown.gateReasons.join(' ')} Next attempt, anchor one real example directly to ${topComp} and state a clear trade-off.`
+        : `Strong ${roleLabel} practice round against ${boss.name} (${rankLabel}). You stayed focused on ${topComp} and handled the interviewer’s pressure with clear structure.`;
+    return {
+      summary: careerSummary,
+      strengths,
+      improvements: improvements.map((imp) => ({
+        ...imp,
+        practice: imp.practice.replace(/10 to 7 days = 30%, 20 user interviews, \$100k budget/g, `a concrete metric, personal action, and outcome relevant to ${roleLabel}`),
+      })),
+      nextChallengeId,
+      uncertainty: 'Generated via deterministic coaching rubric fallback (Gemini Interactions API unavailable).',
+      source: 'deterministic_fallback',
+      model: 'deterministic-fallback',
+    };
+  }
+
   const summary =
     breakdown?.rank === 'RETRY'
       ? `You finished ${boss.name} (${rankLabel}). ${breakdown.gateReasons.join(' ')} Tightening evidence backing and trade-off clarity will clear this floor.`
@@ -171,9 +193,14 @@ export async function generatePostRoundFeedback(
   const turns = run.turns.filter((t) => t.encounterId === encounterId);
   const nextChallengeId = enc?.scoreBreakdown?.rank === 'RETRY' ? encounterId : getNextChallengeId(encounterId);
 
+  const isCareer = run.campaignType === 'career' && Boolean(run.careerProfile);
   const prompt = [
-    `You are an executive interview coach reviewing a completed round of FINAL ROUND.`,
-    `Candidate: ${CANDIDATE_PROFILE.name} (${CANDIDATE_PROFILE.role} applicant at ${CANDIDATE_PROFILE.company}).`,
+    isCareer
+      ? `You are a supportive, constructive executive interview coach reviewing a completed Career Mode practice round of FINAL ROUND.`
+      : `You are an executive interview coach reviewing a completed round of FINAL ROUND.`,
+    isCareer && run.careerProfile
+      ? `Target Role: ${run.careerProfile.roleTitle} (${run.careerProfile.seniority}, ${run.careerProfile.domain}). Confirmed Competencies: ${run.careerProfile.competencies.map((c) => c.label).join(', ')}.`
+      : `Candidate: ${CANDIDATE_PROFILE.name} (${CANDIDATE_PROFILE.role} applicant at ${CANDIDATE_PROFILE.company}).`,
     `Encounter: ${boss.name} (${boss.title}) — ${boss.arenaName}.`,
     `Score Breakdown: ${JSON.stringify(enc?.scoreBreakdown ?? {})}`,
     `Presented Exhibits: ${JSON.stringify(enc?.presentedArtifacts ?? [])}`,
@@ -190,7 +217,9 @@ export async function generatePostRoundFeedback(
           )
           .join('\n')
       : 'No dialogue turns recorded.',
-    `Return JSON strictly matching the schema. Keep summary under 3 sentences. Provide 2 concrete strengths and 2 actionable improvements referencing actual quotes or actions. Set nextChallengeId to "${nextChallengeId}". Never comment on voice accent, tone, or demographics.`,
+    isCareer
+      ? `Return JSON strictly matching the schema. Be supportive and actionable (never shaming, never inventing achievements, never mentioning Alex Morgan or APEX Dynamics). Reference confirmed job competencies. Keep summary under 3 sentences. Provide 2 concrete strengths and 2 actionable practice drills referencing actual quotes/actions. Set nextChallengeId to "${nextChallengeId}". Never comment on nervousness, voice accent, pitch, stutter, or demographics.`
+      : `Return JSON strictly matching the schema. Keep summary under 3 sentences. Provide 2 concrete strengths and 2 actionable improvements referencing actual quotes or actions. Set nextChallengeId to "${nextChallengeId}". Never comment on voice accent, tone, or demographics.`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -237,6 +266,27 @@ function buildDeterministicBossReply(
 ): string {
   const enc = run.encounters[encounterId];
   const lower = playerText.toLowerCase();
+
+  if (run.campaignType === 'career' && run.careerProfile) {
+    const role = run.careerProfile.roleTitle;
+    const topComp = run.careerProfile.competencies[0]?.label ?? role;
+    if (encounterId === 'deadline') {
+      return `Sharp start for ${role}. Now give me the toughest trade-off behind that result in ten seconds.`;
+    }
+    if (encounterId === 'doubtfire') {
+      if (selectedArtifactIds.length > 0) {
+        return `Exhibit noted. Clarify your exact personal contribution versus the rest of the team on ${topComp}.`;
+      }
+      return `Give me one concrete metric or deliverable proving your personal impact on ${topComp}.`;
+    }
+    if (encounterId === 'hydra') {
+      const activeId = enc?.activeSpeakerId ?? 'marcus_margin';
+      const npc = enc?.npcs[activeId];
+      const speaker = npc?.name ?? 'Marcus Margin';
+      return `${speaker} here: how does your $100k split protect ${npc?.role ?? role} without starving the other two pillars?`;
+    }
+    return `Give me one concrete example tied directly to ${role}.`;
+  }
 
   if (encounterId === 'deadline') {
     if (/30%|10.*7|20.*interview|100k|100,000/i.test(playerText)) {
@@ -291,8 +341,17 @@ export async function generateTextFallbackReply(
 
   const exhibitedTitles = selectedArtifactIds
     .filter((id) => run.discoveredArtifacts.includes(id))
-    .map((id) => ARTIFACTS.find((a) => a.id === id)?.title)
+    .map((id) =>
+      run.campaignType === 'career'
+        ? findCareerArtifact(run.careerPlan, id)?.title
+        : ARTIFACTS.find((a) => a.id === id)?.title
+    )
     .filter(Boolean);
+
+  const systemInstruction =
+    run.campaignType === 'career' && run.careerProfile
+      ? `You are ${activeNpc?.name ?? boss.name} (${activeNpc?.role ?? boss.title}) conducting a fictional interview practice simulation for "${run.careerProfile.roleTitle}". Stay concise (<25 words), ask one sharp role-specific follow-up question, never invent candidate achievements, never mention Alex Morgan or APEX Dynamics.`
+      : boss.personaPrompt;
 
   const stateContext = [
     `Active Speaker: ${activeNpc?.name ?? boss.name} (${activeNpc?.role ?? boss.title})`,
@@ -311,7 +370,7 @@ export async function generateTextFallbackReply(
     const interaction = await withTimeout(
       client.interactions.create({
         model: config.models.reasoning,
-        system_instruction: boss.personaPrompt,
+        system_instruction: systemInstruction,
         input: stateContext,
       }),
       FALLBACK_REPLY_TIMEOUT_MS

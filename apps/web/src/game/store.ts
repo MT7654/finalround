@@ -1,11 +1,15 @@
 import { create } from 'zustand';
 import {
   BOSSES,
+  type CareerEncounterPack,
+  type CareerPlan,
   type ClientWsMessage,
   type DifficultyMode,
   type EncounterId,
   type GameEvent,
+  type JobProfile,
   type LiveConnectionStatus,
+  type NpcState,
   type ReviewJob,
   type RunState,
   type ServerWsMessage,
@@ -15,12 +19,26 @@ import { audioEngine } from '../audio/audioEngine';
 const STORAGE_RUN_ID = 'final_round_run_id';
 const STORAGE_TOKEN = 'final_round_session_token';
 
+export function getCareerEncounterPack(
+  plan: CareerPlan | null | undefined,
+  encounterId: EncounterId
+): CareerEncounterPack | undefined {
+  return plan?.encounters.find((e) => e.encounterId === encounterId);
+}
+
+export interface CutInBanner {
+  id: string;
+  speakerId: string;
+  speakerName: string;
+  tagline: string;
+  tone: 'positive' | 'warning' | 'danger';
+}
+
 export interface CaptionEntry {
   id: string;
   speaker: string;
   text: string;
   isUser: boolean;
-  isPartial?: boolean;
   at: number;
 }
 
@@ -63,6 +81,18 @@ interface GameStoreState {
   reviewJob: ReviewJob | null;
   reviewLoading: boolean;
 
+  // Career Mode & Persona 5 Cut-In + Nervous-User UX
+  careerSetupOpen: boolean;
+  careerProfile: JobProfile | null;
+  careerProfileSource: 'gemini' | 'fallback' | null;
+  careerPlan: CareerPlan | null;
+  careerLoading: boolean;
+  careerError: string | null;
+  preNervousness: number | null;
+  postNervousness: number | null;
+  groundingSecondsLeft: number;
+  cutInBanner: CutInBanner | null;
+
   // Actions
   fetchCapabilities: () => Promise<void>;
   hasSavedRun: () => boolean;
@@ -79,6 +109,28 @@ interface GameStoreState {
   setDebugDrawerOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setInspectedArtifactId: (id: string | null) => void;
+
+  setCareerSetupOpen: (open: boolean) => void;
+  setPreNervousness: (n: number | null) => void;
+  startGrounding: (sec?: number) => void;
+  skipGrounding: () => void;
+  triggerCutIn: (banner: Omit<CutInBanner, 'id'>) => void;
+
+  extractJobProfile: (input: {
+    jobText: string;
+    roleTitle?: string;
+    companyName?: string;
+    seniority?: string;
+    practiceFocus?: string;
+    consent: boolean;
+  }) => Promise<JobProfile | null>;
+  confirmJobProfile: (
+    edits: Partial<JobProfile> & { userConfirmed: boolean }
+  ) => Promise<JobProfile | null>;
+  generateCareerPlan: (difficulty?: DifficultyMode) => Promise<CareerPlan | null>;
+  startCareerRun: (difficulty: DifficultyMode, withGrounding?: boolean) => Promise<void>;
+  deleteCareerProfile: () => Promise<void>;
+  recordPostNervousness: (score: number) => Promise<void>;
 
   initNewRun: (mode: DifficultyMode) => Promise<void>;
   resumeRun: () => Promise<void>;
@@ -111,6 +163,8 @@ let sent20sTick = false;
 let sent30sTick = false;
 let sent38sInterrupt = false;
 let encounterClockInterval: number | null = null;
+let groundingInterval: number | null = null;
+let cutInTimer: number | null = null;
 
 function makeId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -153,6 +207,28 @@ function stopEncounterClock(): void {
   }
 }
 
+function stopGroundingTimer(): void {
+  if (groundingInterval !== null) {
+    window.clearInterval(groundingInterval);
+    groundingInterval = null;
+  }
+}
+
+function moodToCutIn(
+  npc: NpcState
+): { tagline: string; tone: 'positive' | 'warning' | 'danger' } | null {
+  if (npc.mood === 'impressed' || npc.mood === 'engaged') {
+    return { tagline: 'SHARP ANSWER!', tone: 'positive' };
+  }
+  if (npc.mood === 'skeptical') {
+    return { tagline: 'PROVE IT!', tone: 'warning' };
+  }
+  if (npc.mood === 'irritated' || npc.mood === 'bored') {
+    return { tagline: "TIME'S UP!", tone: 'danger' };
+  }
+  return null;
+}
+
 export const useGameStore = create<GameStoreState>((set, get) => ({
   runState: null,
   sessionToken: localStorage.getItem(STORAGE_TOKEN),
@@ -184,6 +260,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   reviewJob: null,
   reviewLoading: false,
 
+  careerSetupOpen: false,
+  careerProfile: null,
+  careerProfileSource: null,
+  careerPlan: null,
+  careerLoading: false,
+  careerError: null,
+  preNervousness: null,
+  postNervousness: null,
+  groundingSecondsLeft: 0,
+  cutInBanner: null,
+
   fetchCapabilities: async () => {
     try {
       const res = await fetch('/api/capabilities');
@@ -191,7 +278,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       const data = (await res.json()) as CapabilitiesInfo;
       set({ capabilities: data });
     } catch {
-      // Server may not be up yet; stay resilient
+      // Server may not be up yet
     }
   },
 
@@ -234,15 +321,236 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setInspectedArtifactId: (inspectedArtifactId) => set({ inspectedArtifactId }),
 
-  initNewRun: async (mode) => {
-    set({ loading: true, error: null });
+  setCareerSetupOpen: (careerSetupOpen) => set({ careerSetupOpen, careerError: null }),
+  setPreNervousness: (preNervousness) => set({ preNervousness }),
+
+  startGrounding: (sec = 15) => {
+    stopGroundingTimer();
+    set({ groundingSecondsLeft: sec });
+    groundingInterval = window.setInterval(() => {
+      const left = get().groundingSecondsLeft;
+      if (left <= 1) {
+        stopGroundingTimer();
+        set({ groundingSecondsLeft: 0 });
+      } else {
+        set({ groundingSecondsLeft: left - 1 });
+      }
+    }, 1000);
+  },
+
+  skipGrounding: () => {
+    stopGroundingTimer();
+    set({ groundingSecondsLeft: 0 });
+  },
+
+  triggerCutIn: (banner) => {
+    if (get().reducedMotion) return;
+    if (cutInTimer !== null) {
+      window.clearTimeout(cutInTimer);
+      cutInTimer = null;
+    }
+    const id = makeId('cutin');
+    set({ cutInBanner: { ...banner, id } });
+    cutInTimer = window.setTimeout(() => {
+      if (get().cutInBanner?.id === id) {
+        set({ cutInBanner: null });
+      }
+    }, 2200);
+  },
+
+  extractJobProfile: async (input) => {
+    set({ careerLoading: true, careerError: null });
+    try {
+      const res = await fetch('/api/career/profiles', {
+        method: 'POST',
+        headers: buildHeaders(get().sessionToken),
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Failed to extract profile (${res.status})`);
+      }
+      const data = (await res.json()) as {
+        profile?: JobProfile;
+        source?: 'gemini' | 'fallback';
+        sessionToken?: string;
+        token?: string;
+      };
+      const profile = data.profile ?? (data as unknown as JobProfile);
+      const token = data.sessionToken ?? data.token ?? get().sessionToken;
+      if (token) {
+        localStorage.setItem(STORAGE_TOKEN, token);
+      }
+      set({
+        careerProfile: profile,
+        careerProfileSource: data.source ?? 'gemini',
+        sessionToken: token,
+        careerLoading: false,
+      });
+      return profile;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to extract role requirements.';
+      set({ careerLoading: false, careerError: msg });
+      return null;
+    }
+  },
+
+  confirmJobProfile: async (edits) => {
+    const { careerProfile, sessionToken } = get();
+    if (!careerProfile) return null;
+    set({ careerLoading: true, careerError: null });
+    try {
+      const res = await fetch(`/api/career/profiles/${encodeURIComponent(careerProfile.id)}`, {
+        method: 'PATCH',
+        headers: buildHeaders(sessionToken),
+        body: JSON.stringify({
+          ...edits,
+          expectedVersion: careerProfile.version ?? 1,
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Failed to confirm profile (${res.status})`);
+      }
+      const data = (await res.json()) as { profile?: JobProfile };
+      const updated = data.profile ?? (data as unknown as JobProfile);
+      set({ careerProfile: updated, careerLoading: false });
+      return updated;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to confirm job profile.';
+      set({ careerLoading: false, careerError: msg });
+      return null;
+    }
+  },
+
+  generateCareerPlan: async (difficulty = 'relaxed') => {
+    const { careerProfile, sessionToken } = get();
+    if (!careerProfile) return null;
+    set({ careerLoading: true, careerError: null });
+    try {
+      const res = await fetch(`/api/career/profiles/${encodeURIComponent(careerProfile.id)}/plan`, {
+        method: 'POST',
+        headers: buildHeaders(sessionToken),
+        body: JSON.stringify({ difficulty }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Failed to generate career plan (${res.status})`);
+      }
+      const data = (await res.json()) as { plan?: CareerPlan };
+      const plan = data.plan ?? (data as unknown as CareerPlan);
+      set({ careerPlan: plan, careerLoading: false });
+      return plan;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to build tailored campaign.';
+      set({ careerLoading: false, careerError: msg });
+      return null;
+    }
+  },
+
+  startCareerRun: async (difficulty, withGrounding = false) => {
+    const { careerProfile, careerPlan, preNervousness, sessionToken } = get();
+    if (!careerProfile || !careerPlan) {
+      set({ careerError: 'Confirm your profile and campaign plan before launching.' });
+      return;
+    }
+    set({ careerLoading: true, careerError: null, error: null });
     get().disconnectLive();
     stopReviewPolling();
     try {
       const res = await fetch('/api/runs', {
         method: 'POST',
+        headers: buildHeaders(sessionToken),
+        body: JSON.stringify({
+          mode: difficulty,
+          campaignType: 'career',
+          profileId: careerProfile.id,
+          planId: careerPlan.id,
+          preNervousness,
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Failed to start Career Mode run (${res.status})`);
+      }
+      const data = (await res.json()) as {
+        runState?: RunState;
+        run?: RunState;
+        sessionToken?: string;
+        token?: string;
+      };
+      const runState = data.runState ?? data.run ?? (data as unknown as RunState);
+      const token = data.sessionToken ?? data.token ?? sessionToken;
+      localStorage.setItem(STORAGE_RUN_ID, runState.id);
+      if (token) {
+        localStorage.setItem(STORAGE_TOKEN, token);
+      }
+      eventSeq = (runState.revision ?? 0) + 1;
+      set({
+        runState: {
+          ...runState,
+          campaignType: 'career',
+          careerProfile: runState.careerProfile ?? careerProfile,
+          careerPlan: runState.careerPlan ?? careerPlan,
+          preNervousness: runState.preNervousness ?? preNervousness ?? undefined,
+        },
+        sessionToken: token,
+        screen: 'playing',
+        careerSetupOpen: false,
+        careerLoading: false,
+        captions: [],
+        reviewJob: null,
+        postNervousness: null,
+        deadlineElapsedMs: 0,
+        speakingMs: 0,
+      });
+      if (withGrounding) {
+        get().startGrounding(15);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to launch Career Mode.';
+      set({ careerLoading: false, careerError: msg });
+    }
+  },
+
+  deleteCareerProfile: async () => {
+    const profileId = get().careerProfile?.id ?? get().runState?.careerProfile?.id;
+    const token = get().sessionToken ?? localStorage.getItem(STORAGE_TOKEN);
+    if (profileId) {
+      try {
+        await fetch(`/api/career/profiles/${encodeURIComponent(profileId)}`, {
+          method: 'DELETE',
+          headers: buildHeaders(token),
+        });
+      } catch {
+        // Ignore network errors during privacy purge
+      }
+    }
+    set({
+      careerProfile: null,
+      careerProfileSource: null,
+      careerPlan: null,
+      careerError: null,
+      preNervousness: null,
+      postNervousness: null,
+    });
+  },
+
+  recordPostNervousness: async (score) => {
+    set({ postNervousness: score });
+    await get().dispatchEvent('RECORD_POST_NERVOUSNESS', { score });
+  },
+
+  initNewRun: async (mode) => {
+    set({ loading: true, error: null });
+    get().disconnectLive();
+    stopReviewPolling();
+    stopGroundingTimer();
+    try {
+      const res = await fetch('/api/runs', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify({ mode, campaignType: 'story' }),
       });
       if (!res.ok) {
         const text = await res.text();
@@ -268,6 +576,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         loading: false,
         captions: [],
         reviewJob: null,
+        postNervousness: null,
+        groundingSecondsLeft: 0,
         deadlineElapsedMs: 0,
         speakingMs: 0,
       });
@@ -301,6 +611,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         screen: 'playing',
         loading: false,
         reviewJob: null,
+        careerProfile: runState.careerProfile ?? get().careerProfile,
+        careerPlan: runState.careerPlan ?? get().careerPlan,
+        preNervousness: runState.preNervousness ?? get().preNervousness,
+        postNervousness: runState.postNervousness ?? null,
       });
       if (runState.currentEncounter) {
         const enc = runState.encounters[runState.currentEncounter];
@@ -319,6 +633,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const token = get().sessionToken ?? localStorage.getItem(STORAGE_TOKEN);
     get().disconnectLive();
     stopReviewPolling();
+    stopGroundingTimer();
+    await get().deleteCareerProfile();
     if (runId) {
       try {
         await fetch(`/api/runs/${encodeURIComponent(runId)}`, {
@@ -342,6 +658,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       floorDirectoryOpen: false,
       debugDrawerOpen: false,
       inspectedArtifactId: null,
+      careerSetupOpen: false,
+      groundingSecondsLeft: 0,
+      cutInBanner: null,
     });
   },
 
@@ -349,12 +668,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const { runState, sessionToken } = get();
     if (!runState) return null;
 
-    const event: GameEvent = {
+    const event = {
       id: makeId('evt'),
       runId: runState.id,
       encounterId: encounterId ?? runState.currentEncounter ?? undefined,
       seq: eventSeq++,
-      kind,
+      kind: kind as GameEvent['kind'],
       at: Date.now(),
       payload,
     };
@@ -367,30 +686,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       });
       if (!res.ok) {
         const txt = await res.text();
-        if (res.status === 409 && txt.includes('already_resolved')) {
-          const syncRes = await fetch(`/api/runs/${encodeURIComponent(runState.id)}`, {
-            headers: buildHeaders(sessionToken),
-          });
-          if (syncRes.ok) {
-            const syncData = (await syncRes.json()) as { run?: RunState; runState?: RunState };
-            const synced = syncData.run ?? syncData.runState;
-            if (synced && synced.id) {
-              set({ runState: synced, error: null });
-              return synced;
-            }
-          }
-          return runState;
-        }
         throw new Error(txt || `Event ${kind} rejected (${res.status})`);
       }
       const data = (await res.json()) as {
-        run?: RunState;
         runState?: RunState;
         state?: RunState;
         accepted?: boolean;
         reason?: string;
       };
-      const updated = data.run ?? data.runState ?? data.state ?? (data as unknown as RunState);
+      const updated = data.runState ?? data.state ?? (data as unknown as RunState);
       if (updated && updated.id) {
         set({ runState: updated, error: null });
         if (kind === 'DISCOVER_ARTIFACT') {
@@ -415,6 +719,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     await get().dispatchEvent('START_DIALOGUE', {}, encounterId);
 
     const boss = BOSSES[encounterId];
+    const careerPack = getCareerEncounterPack(
+      updated.careerPlan ?? get().careerPlan,
+      encounterId
+    );
+    const openingLine = careerPack?.openingQuestion ?? boss.openingLine;
+
     set({
       deadlineElapsedMs: 0,
       speakingMs: 0,
@@ -422,14 +732,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         {
           id: makeId('cap'),
           speaker: boss.name,
-          text: boss.openingLine,
+          text: openingLine,
           isUser: false,
           at: Date.now(),
         },
       ],
     });
 
-    // Start local elapsed timer for HUD countdown & elevator floor progress
     stopEncounterClock();
     const startTs = Date.now();
     encounterClockInterval = window.setInterval(() => {
@@ -486,7 +795,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             },
             (speaking) => {
               isCurrentlySpeaking = speaking;
-              // Local barge-in: if user starts speaking while NPC is speaking, flush playback immediately
               if (speaking && get().liveStatus === 'speaking') {
                 currentGenerationId += 1;
                 audioEngine.flushPlayback(currentGenerationId);
@@ -496,7 +804,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
           if (started) {
             set({ liveStatus: get().muted ? 'muted' : 'listening' });
-            // Start continuous speech timer for Mr. Deadline
             stopSpeakingTimers();
             speakingInterval = window.setInterval(() => {
               const state = get();
@@ -518,14 +825,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
                     sent30sTick = true;
                     void get().dispatchEvent('SPEAKING_DURATION_TICK', { speakingMs: 30_000 }, 'deadline');
                   }
-                  if (nextMs >= 38_000 && !sent38sInterrupt) {
+                  // In Warm-up (relaxed) mode, give extra breathing room before interruption
+                  const interruptThreshold = state.runState?.mode === 'relaxed' ? 52_000 : 38_000;
+                  if (nextMs >= interruptThreshold && !sent38sInterrupt) {
                     sent38sInterrupt = true;
                     audioEngine.playUiSfx('interrupt');
                     get().sendInterruptNpc();
                   }
                 }
               } else {
-                // Reset once silence resumes
                 if (state.speakingMs > 0) {
                   set({ speakingMs: 0 });
                   sent20sTick = false;
@@ -577,20 +885,21 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             const speaker = msg.isUser
               ? 'Alex Morgan'
               : msg.speakerName ?? BOSSES[encounterId].name;
-            const isPartial = msg.type === 'transcript.partial';
             const entry: CaptionEntry = {
               id: makeId('cap'),
               speaker,
               text: msg.text,
               isUser: Boolean(msg.isUser),
-              isPartial,
               at: Date.now(),
             };
             set((prev) => {
               const list = [...prev.captions];
-              const last = list[list.length - 1];
-              // Replace trailing partial entry from the same side (user or boss)
-              if (last && last.isPartial && last.isUser === entry.isUser) {
+              if (
+                msg.type === 'transcript.partial' &&
+                list.length > 0 &&
+                list[list.length - 1].speaker === speaker &&
+                Date.now() - list[list.length - 1].at < 2500
+              ) {
                 list[list.length - 1] = entry;
               } else {
                 list.push(entry);
@@ -603,12 +912,58 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           case 'run.state':
             if (msg.runState) {
               eventSeq = Math.max(eventSeq, (msg.runState.revision ?? 0) + 1);
-              set({ runState: msg.runState });
+              const prevEnc = get().runState?.encounters[encounterId];
+              const nextRun = msg.runState;
+              const nextEnc = nextRun.encounters[encounterId];
+              set({ runState: nextRun });
+
+              // Fire Persona 5 eye-slash cut-in if active speaker mood shifted
+              if (prevEnc && nextEnc) {
+                const spId = nextEnc.activeSpeakerId;
+                const oldMood = prevEnc.npcs[spId]?.mood;
+                const nextNpc = nextEnc.npcs[spId];
+                if (nextNpc && nextNpc.mood !== oldMood) {
+                  const cut = moodToCutIn(nextNpc);
+                  if (cut) {
+                    get().triggerCutIn({
+                      speakerId: nextNpc.id,
+                      speakerName: nextNpc.name,
+                      tagline: cut.tagline,
+                      tone: cut.tone,
+                    });
+                  }
+                }
+              }
             }
             break;
 
+          case 'decision.applied': {
+            const curRun = get().runState;
+            const enc = curRun?.encounters[encounterId];
+            if (enc) {
+              const npc = enc.npcs[enc.activeSpeakerId] ?? Object.values(enc.npcs)[0];
+              if (npc) {
+                const cut = moodToCutIn(npc);
+                if (cut) {
+                  get().triggerCutIn({
+                    speakerId: npc.id,
+                    speakerName: npc.name,
+                    tagline: cut.tagline,
+                    tone: cut.tone,
+                  });
+                }
+              }
+            }
+            break;
+          }
+
           case 'npc.state':
             if (msg.npcStates) {
+              const prevRun = get().runState;
+              const prevEnc = prevRun?.currentEncounter
+                ? prevRun.encounters[prevRun.currentEncounter]
+                : null;
+
               set((prev) => {
                 if (!prev.runState || !prev.runState.currentEncounter) return prev;
                 const encId = prev.runState.currentEncounter;
@@ -627,18 +982,44 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
                   },
                 };
               });
+
+              if (prevEnc) {
+                for (const nextNpc of Object.values(msg.npcStates)) {
+                  const oldMood = prevEnc.npcs[nextNpc.id]?.mood;
+                  if (nextNpc.mood !== oldMood) {
+                    const cut = moodToCutIn(nextNpc);
+                    if (cut) {
+                      get().triggerCutIn({
+                        speakerId: nextNpc.id,
+                        speakerName: nextNpc.name,
+                        tagline: cut.tagline,
+                        tone: cut.tone,
+                      });
+                      break;
+                    }
+                  }
+                }
+              }
             }
             break;
 
-          case 'interruption':
+          case 'interruption': {
             audioEngine.playUiSfx('interrupt');
+            const spId = msg.speakerId ?? encounterId;
+            const spName = msg.speakerName ?? BOSSES[encounterId].name;
+            get().triggerCutIn({
+              speakerId: spId,
+              speakerName: spName,
+              tagline: "TIME'S UP!",
+              tone: 'danger',
+            });
             if (msg.text) {
               set((prev) => ({
                 captions: [
                   ...prev.captions.slice(-11),
                   {
                     id: makeId('cap'),
-                    speaker: msg.speakerName ?? BOSSES[encounterId].name,
+                    speaker: spName,
                     text: msg.text!,
                     isUser: false,
                     at: Date.now(),
@@ -647,6 +1028,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
               }));
             }
             break;
+          }
 
           case 'encounter.result':
             if (msg.runState) {
@@ -719,7 +1101,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!text || !runState || !runState.currentEncounter) return;
     const encounterId = runState.currentEncounter;
 
-    // Barge-in flush if NPC is currently speaking
     currentGenerationId += 1;
     audioEngine.flushPlayback(currentGenerationId);
 
@@ -737,7 +1118,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       ],
     }));
 
-    // Prefer live WS channel so server runs Decisions + Live/Text reply in one flow
     if (ws && ws.readyState === WebSocket.OPEN) {
       const msg: ClientWsMessage = {
         type: 'text.turn',
@@ -750,7 +1130,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return;
     }
 
-    // Fallback: reconnect WS and send once open, or surface error
     set({ error: 'Live channel offline — reconnecting...' });
     get().connectLive(encounterId);
   },
@@ -768,27 +1147,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   finishEncounter: async () => {
-    const st = get().runState;
-    const encounterId = st?.currentEncounter;
-    if (!st || !encounterId) return;
-    const currentEnc = st.encounters[encounterId];
-    if (!currentEnc || currentEnc.stage === 'passed' || currentEnc.stage === 'retry') return;
-    if (get().loading) return;
-    set({ loading: true });
-    try {
+    const runState = get().runState;
+    const encounterId = runState?.currentEncounter;
+    if (!encounterId) return;
+    const currentStage = runState.encounters[encounterId]?.stage;
+    if (currentStage === 'passed' || currentStage === 'retry') {
       get().disconnectLive();
-      const updated = await get().dispatchEvent('RESOLVE_ENCOUNTER', {}, encounterId);
-      if (updated) {
-        const enc = updated.encounters[encounterId];
-        if (enc?.stage === 'passed') {
-          audioEngine.playUiSfx(encounterId === 'doubtfire' ? 'gavel' : 'pass');
-        } else if (encounterId === 'doubtfire') {
-          audioEngine.playUiSfx('gavel');
-        }
-        void get().triggerManagedAgentReview();
+      return;
+    }
+    get().disconnectLive();
+    const updated = await get().dispatchEvent('RESOLVE_ENCOUNTER', {}, encounterId);
+    if (updated) {
+      const enc = updated.encounters[encounterId];
+      if (enc?.stage === 'passed') {
+        audioEngine.playUiSfx(encounterId === 'doubtfire' ? 'gavel' : 'pass');
+      } else if (encounterId === 'doubtfire') {
+        audioEngine.playUiSfx('gavel');
       }
-    } finally {
-      set({ loading: false });
+      void get().triggerManagedAgentReview();
     }
   },
 
@@ -797,17 +1173,21 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!encounterId) return;
     stopReviewPolling();
     get().disconnectLive();
-    set({ reviewJob: null, captions: [], deadlineElapsedMs: 0, speakingMs: 0 });
+    set({ reviewJob: null, captions: [], deadlineElapsedMs: 0, speakingMs: 0, postNervousness: null });
     const updated = await get().dispatchEvent('RETRY_ENCOUNTER', {}, encounterId);
     if (updated) {
       await get().dispatchEvent('START_DIALOGUE', {}, encounterId);
       const boss = BOSSES[encounterId];
+      const careerPack = getCareerEncounterPack(
+        updated.careerPlan ?? get().careerPlan,
+        encounterId
+      );
       set({
         captions: [
           {
             id: makeId('cap'),
             speaker: boss.name,
-            text: boss.openingLine,
+            text: careerPack?.openingQuestion ?? boss.openingLine,
             isUser: false,
             at: Date.now(),
           },

@@ -1,3 +1,4 @@
+import { findCareerArtifact } from './career.js';
 import { BOSSES, CANDIDATE_PROFILE, HYDRA_PANELISTS, getArtifactById } from './content.js';
 import type {
   DecisionBatch,
@@ -218,8 +219,10 @@ export function reduceRunState(prev: RunState, event: GameEvent): ReduceResult {
 
     case 'DISCOVER_ARTIFACT': {
       const artifactId = String(event.payload.artifactId ?? '');
-      const artifact = getArtifactById(artifactId);
-      if (!artifact) {
+      const storyArtifact = getArtifactById(artifactId);
+      const careerArtifact =
+        next.campaignType === 'career' ? findCareerArtifact(next.careerPlan, artifactId) : undefined;
+      if (!storyArtifact && !careerArtifact) {
         return { state: prev, accepted: false, reason: 'unknown_artifact' };
       }
       if (!next.discoveredArtifacts.includes(artifactId)) {
@@ -268,8 +271,21 @@ export function reduceRunState(prev: RunState, event: GameEvent): ReduceResult {
         return { state: prev, accepted: false, reason: 'encounter_finished' };
       }
       const rawFacts = Array.isArray(event.payload.factKeys) ? (event.payload.factKeys as string[]) : [];
+      const careerPitchIds =
+        next.campaignType === 'career'
+          ? new Set(
+              (
+                next.careerPlan?.encounters.find((e) => e.encounterId === 'deadline')?.challenge
+                  .pitchOptions ?? []
+              ).map((o) => o.id)
+            )
+          : null;
       const validKeys = rawFacts
-        .filter((k) => CANDIDATE_PROFILE.facts.some((f) => f.key === k))
+        .filter(
+          (k) =>
+            CANDIDATE_PROFILE.facts.some((f) => f.key === k) ||
+            (careerPitchIds !== null && careerPitchIds.has(k))
+        )
         .slice(0, 3);
       enc.selectedPitchFacts = Array.from(new Set(validKeys));
       if (event.payload.submit === true && enc.selectedPitchFacts.length > 0) {
@@ -292,8 +308,10 @@ export function reduceRunState(prev: RunState, event: GameEvent): ReduceResult {
       if (!encounterId || !next.encounters[encounterId]) {
         return { state: prev, accepted: false, reason: 'no_active_encounter' };
       }
-      const artifact = getArtifactById(artifactId);
-      if (!artifact) {
+      const storyArtifact = getArtifactById(artifactId);
+      const careerArtifact =
+        next.campaignType === 'career' ? findCareerArtifact(next.careerPlan, artifactId) : undefined;
+      if (!storyArtifact && !careerArtifact) {
         return { state: prev, accepted: false, reason: 'unknown_artifact' };
       }
       // Server validates player actually discovered/owns this artifact
@@ -304,14 +322,22 @@ export function reduceRunState(prev: RunState, event: GameEvent): ReduceResult {
       if (!enc.presentedArtifacts.includes(artifactId)) {
         enc.presentedArtifacts.push(artifactId);
       }
-      if (artifact.canonicalFactKey && !enc.corroboratedFacts.includes(artifact.canonicalFactKey)) {
-        enc.corroboratedFacts.push(artifact.canonicalFactKey);
+      const factKey = storyArtifact?.canonicalFactKey ?? careerArtifact?.sourceFactId ?? careerArtifact?.id;
+      if (factKey && !enc.corroboratedFacts.includes(factKey)) {
+        enc.corroboratedFacts.push(factKey);
       }
       // Immediate visual reaction on Doubtfire when verified exhibit is projected
       if (encounterId === 'doubtfire') {
         const df = enc.npcs.doubtfire;
         if (df) {
-          const isRelevant = artifact.relatedBosses.includes('doubtfire');
+          const isRelevant = storyArtifact
+            ? storyArtifact.relatedBosses.includes('doubtfire')
+            : Boolean(
+                careerArtifact &&
+                  (careerArtifact.targetEncounter === 'doubtfire' ||
+                    careerArtifact.origin === 'posting' ||
+                    careerArtifact.origin === 'user')
+              );
           df.trust = clamp(df.trust + (isRelevant ? 12 : -4));
           df.skepticism = clamp(df.skepticism + (isRelevant ? -14 : 6));
           const m = computeNpcMoodAndAnimation(
@@ -583,6 +609,15 @@ export function reduceRunState(prev: RunState, event: GameEvent): ReduceResult {
     case 'RETURN_TO_LOBBY': {
       next.currentScene = 'lobby';
       next.currentEncounter = null;
+      return { state: next, accepted: true };
+    }
+
+    case 'RECORD_POST_NERVOUSNESS': {
+      const rawScore = event.payload.score;
+      if (typeof rawScore !== 'number' || !Number.isFinite(rawScore) || rawScore < 0 || rawScore > 10) {
+        return { state: prev, accepted: false, reason: 'invalid_nervousness_score' };
+      }
+      next.postNervousness = Math.round(rawScore * 10) / 10;
       return { state: next, accepted: true };
     }
 

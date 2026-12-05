@@ -14,9 +14,11 @@ import { generatePostRoundFeedback } from '../interactions/coach.js';
 import { store } from '../persistence/store.js';
 import {
   createSessionToken,
+  extractTokenFromRequest,
   rateLimitMiddleware,
   requireRunSession,
   sanitizeText,
+  verifySessionToken,
   type AuthenticatedRequest,
 } from '../security/session.js';
 
@@ -24,6 +26,10 @@ const CreateRunBodySchema = z
   .object({
     seed: z.string().max(64).optional(),
     mode: DifficultyModeSchema.optional(),
+    campaignType: z.enum(['story', 'career']).optional(),
+    profileId: z.string().max(128).optional(),
+    planId: z.string().max(128).optional(),
+    preNervousness: z.number().min(0).max(10).optional(),
   })
   .optional();
 
@@ -73,11 +79,87 @@ export function createApiRouter(): Router {
       return;
     }
 
+    const campaignType = parsed.data?.campaignType ?? 'story';
     const runId = `run_${crypto.randomUUID()}`;
     const seed = sanitizeText(parsed.data?.seed ?? 'apex-2026', 64) || 'apex-2026';
     const mode = parsed.data?.mode ?? 'story';
 
+    if (campaignType === 'career') {
+      const claims = verifySessionToken(extractTokenFromRequest(req));
+      if (!claims) {
+        res.status(401).json({ error: 'unauthorized', message: 'Career mode run requires a valid session token.' });
+        return;
+      }
+
+      const profileId = parsed.data?.profileId;
+      const planId = parsed.data?.planId;
+      if (!profileId || !planId) {
+        res.status(400).json({ error: 'missing_career_ids', message: 'profileId and planId are required for career runs.' });
+        return;
+      }
+
+      const storedProfile = store.getCareerProfile(profileId);
+      const storedPlan = store.getCareerPlan(planId);
+      if (!storedProfile || !storedPlan) {
+        res.status(404).json({ error: 'career_resource_not_found' });
+        return;
+      }
+      if (
+        storedProfile.ownerSessionId !== claims.sessionId ||
+        storedPlan.ownerSessionId !== claims.sessionId
+      ) {
+        res.status(403).json({ error: 'forbidden', message: 'Session token does not own this career profile or plan.' });
+        return;
+      }
+      if (storedPlan.plan.profileId !== storedProfile.profile.id) {
+        res.status(400).json({ error: 'plan_profile_mismatch' });
+        return;
+      }
+
+      const run = createInitialRun(runId, storedPlan.plan.seed || seed, mode);
+      run.campaignType = 'career';
+      run.careerProfile = structuredClone(storedProfile.profile);
+      run.careerPlan = structuredClone(storedPlan.plan);
+      if (typeof parsed.data?.preNervousness === 'number') {
+        run.preNervousness = Math.round(parsed.data.preNervousness * 10) / 10;
+      }
+
+      // Apply Career Mode Hydra pillar names/concerns to run.encounters.hydra.npcs
+      const hydraPack = run.careerPlan.encounters.find((e) => e.encounterId === 'hydra');
+      const pillars = hydraPack?.challenge.hydraPillars;
+      if (pillars && run.encounters.hydra) {
+        const pillarToNpcId: Record<'efficiency' | 'growth' | 'resilience', string> = {
+          efficiency: 'marcus_margin',
+          growth: 'vivian_vision',
+          resilience: 'edward_stability',
+        };
+        for (const p of pillars) {
+          const npcId = pillarToNpcId[p.key];
+          const npc = run.encounters.hydra.npcs[npcId];
+          if (npc) {
+            npc.name = p.panelistName;
+            npc.role = p.label;
+            npc.concernId = `career_${p.key}`;
+          }
+        }
+      }
+
+      store.setRun(run);
+      // Preserve caller's sessionId so the new run token continues to own the career profile/plan
+      const { token } = createSessionToken(runId, claims.sessionId);
+
+      res.status(201).json({
+        run,
+        sessionToken: token,
+      });
+      return;
+    }
+
     const run = createInitialRun(runId, seed, mode);
+    run.campaignType = 'story';
+    if (typeof parsed.data?.preNervousness === 'number') {
+      run.preNervousness = Math.round(parsed.data.preNervousness * 10) / 10;
+    }
     store.setRun(run);
 
     const { token } = createSessionToken(runId);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CareerPlanSchema, JobProfileSchema } from './career.js';
 
 export const StageSchema = z.enum([
   'locked',
@@ -222,6 +223,11 @@ export const RunStateSchema = z.object({
   seed: z.string(),
   mode: DifficultyModeSchema,
   candidateVersion: z.string(),
+  campaignType: z.enum(['story', 'career']).optional(),
+  careerProfile: JobProfileSchema.optional(),
+  careerPlan: CareerPlanSchema.optional(),
+  preNervousness: z.number().min(0).max(10).optional(),
+  postNervousness: z.number().min(0).max(10).optional(),
   currentScene: z.enum(['lobby', 'deadline', 'doubtfire', 'hydra']),
   currentEncounter: EncounterIdSchema.nullable(),
   unlockedIds: z.array(EncounterIdSchema),
@@ -258,6 +264,7 @@ export const GameEventSchema = z.object({
     'RETURN_TO_LOBBY',
     'SET_ACTIVE_SPEAKER',
     'SET_MODE',
+    'RECORD_POST_NERVOUSNESS',
   ]),
   at: z.number(),
   payload: z.record(z.unknown()).default({}),

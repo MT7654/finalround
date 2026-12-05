@@ -50,6 +50,7 @@ export function SceneCanvas({
       >
         {scene === 'lobby' && (
           <LobbyScene
+            runState={runState}
             discoveredArtifacts={runState.discoveredArtifacts}
             nearbyArtifactId={nearbyArtifactId}
             onNearbyArtifactChange={onNearbyArtifactChange}
@@ -78,6 +79,7 @@ export function SceneCanvas({
 
         {scene === 'hydra' && hydraEncounter && (
           <HydraWarRoomScene
+            runState={runState}
             encounter={hydraEncounter}
             npcMouthOpenRef={npcMouthOpenRef}
             reducedMotion={reducedMotion}

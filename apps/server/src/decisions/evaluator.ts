@@ -4,6 +4,7 @@ import {
   BOSSES,
   CANDIDATE_PROFILE,
   HYDRA_PANELISTS,
+  findCareerArtifact,
   type DecisionBatch,
   type DecisionResult,
   type EncounterId,
@@ -47,6 +48,61 @@ function buildDecisionContext(params: EvaluateTurnInput): string {
   const encounter = run.encounters[encounterId];
   const activeNpc = encounter?.npcs[speakerId];
 
+  const recentTurns = run.turns
+    .filter((t) => t.encounterId === encounterId)
+    .slice(-3)
+    .map((t) => `Candidate: "${t.transcript}"${t.npcReply ? `\nInterviewer: "${t.npcReply}"` : ''}`)
+    .join('\n---\n');
+
+  if (run.campaignType === 'career' && run.careerProfile) {
+    const profile = run.careerProfile;
+    const pack = run.careerPlan?.encounters.find((e) => e.encounterId === encounterId);
+    const verifiedCareerArtifacts = selectedArtifactIds
+      .filter((id) => run.discoveredArtifacts.includes(id))
+      .map((id) => findCareerArtifact(run.careerPlan, id))
+      .filter((a): a is NonNullable<typeof a> => Boolean(a));
+
+    const compSummary = profile.competencies
+      .map((c) => `- ${c.label} (${c.category}, ${c.importance})`)
+      .join('\n');
+    const respSummary = profile.responsibilities
+      .slice(0, 6)
+      .map((r) => `- ${r.text}`)
+      .join('\n');
+    const exhibitsSummary =
+      verifiedCareerArtifacts.length > 0
+        ? verifiedCareerArtifacts.map((a) => `- ${a.title} (${a.id}): ${a.text}`).join('\n')
+        : 'None presented this turn.';
+
+    const hydraConcern =
+      encounterId === 'hydra' && pack?.challenge.hydraPillars
+        ? pack.challenge.hydraPillars.find(
+            (p) =>
+              (speakerId === 'marcus_margin' && p.key === 'efficiency') ||
+              (speakerId === 'vivian_vision' && p.key === 'growth') ||
+              (speakerId === 'edward_stability' && p.key === 'resilience')
+          )?.concernText
+        : undefined;
+
+    return [
+      `GAME CONTEXT: FINAL ROUND — Career Mode Interview Practice Simulation`,
+      `TARGET ROLE: ${profile.roleTitle} (${profile.seniority}, ${profile.domain})`,
+      `INTERVIEWER: ${activeNpc?.name ?? boss.name} (${activeNpc?.role ?? boss.title})`,
+      `ACTIVE CONCERN / PROMPT: ${hydraConcern ?? pack?.openingQuestion ?? boss.challengeInstructions}`,
+      `CONFIRMED JOB RESPONSIBILITIES:\n${respSummary}`,
+      `CONFIRMED JOB COMPETENCIES:\n${compSummary}`,
+      `EXHIBITS PRESENTED THIS TURN:\n${exhibitsSummary}`,
+      encounterId === 'hydra' && encounter
+        ? `HYDRA $100K ALLOCATION: Efficiency=${encounter.hydraAllocation.efficiency}%, Growth=${encounter.hydraAllocation.growth}%, Resilience=${encounter.hydraAllocation.resilience}%`
+        : '',
+      recentTurns ? `RECENT CONVERSATION:\n${recentTurns}` : '',
+      `FAIRNESS RULE: Evaluate communication substance only. NEVER penalize nervousness, voice pitch, stutter, accent, or accessibility pauses.`,
+      `CANDIDATE LATEST RESPONSE:\n"${transcript}"`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+
   const verifiedArtifacts = selectedArtifactIds
     .filter((id) => run.discoveredArtifacts.includes(id))
     .map((id) => ARTIFACTS.find((a) => a.id === id))
@@ -67,12 +123,6 @@ function buildDecisionContext(params: EvaluateTurnInput): string {
     encounterId === 'hydra'
       ? HYDRA_PANELISTS.find((p) => p.id === speakerId)?.concernText ?? 'Address the executive panel trade-offs.'
       : boss.challengeInstructions;
-
-  const recentTurns = run.turns
-    .filter((t) => t.encounterId === encounterId)
-    .slice(-3)
-    .map((t) => `Candidate: "${t.transcript}"${t.npcReply ? `\nInterviewer: "${t.npcReply}"` : ''}`)
-    .join('\n---\n');
 
   return [
     `GAME CONTEXT: FINAL ROUND — Job Interview Simulation`,
@@ -174,6 +224,59 @@ const DECISION_QUESTIONS = {
       '3 - Directly tailors framing to the interviewer’s priorities or recovers well under pressure.',
       '4 - Seamlessly pivots to the interviewer’s exact concern with composure and precision.',
     ],
+  },
+};
+
+const CAREER_DECISION_QUESTIONS = {
+  is_relevant: {
+    type: 'noul' as const,
+    instructions:
+      'Does the candidate response directly and substantively address the confirmed job competencies and the interviewer’s active question (ignoring nervousness, pauses, or filler)?',
+  },
+  uses_evidence: {
+    type: 'noul' as const,
+    instructions:
+      'Does the candidate provide a concrete past example, measurable outcome, specific action, or reference a presented practice exhibit?',
+  },
+  apparent_contradiction: {
+    type: 'noul' as const,
+    instructions:
+      'Does the candidate clearly contradict their own earlier statements in this conversation without acknowledging it?',
+  },
+  makes_correction: {
+    type: 'noul' as const,
+    instructions:
+      'Does the candidate honestly acknowledge a skill/experience gap, clarify exact personal scope vs. team scope, or constructively correct an earlier statement?',
+  },
+  addresses_concern: {
+    type: 'noul' as const,
+    instructions:
+      'Does the candidate meaningfully address the active executive/interviewer concern or trade-off for this role?',
+  },
+  approach: DECISION_QUESTIONS.approach,
+  specificity: {
+    type: 'score' as const,
+    instructions:
+      'Rate how concrete and evidence-backed the candidate’s example is for this role (actions, outcomes, scope). Never penalize pauses, stutter, or nervousness.',
+    criteria: DECISION_QUESTIONS.specificity.criteria,
+  },
+  reasoning: {
+    type: 'score' as const,
+    instructions:
+      'Rate the quality of cause-and-effect reasoning and trade-off explanation. Never penalize pauses, stutter, or nervousness.',
+    criteria: DECISION_QUESTIONS.reasoning.criteria,
+  },
+  clarity: {
+    type: 'score' as const,
+    instructions:
+      'Rate the logical structure and clarity of ideas (not speech fluency, accent, pitch, or pauses).',
+    criteria: DECISION_QUESTIONS.clarity.criteria,
+  },
+  adaptability: {
+    type: 'score' as const,
+    instructions:
+      'Rate how well the candidate adapts to follow-up questions, stakeholder priorities, or honest gap acknowledgment.',
+    criteria: DECISION_QUESTIONS.adaptability.criteria,
   },
 };
 
@@ -370,6 +473,8 @@ export async function evaluateTurnWithDecisions(params: EvaluateTurnInput): Prom
   }
 
   const contextInput = buildDecisionContext(params);
+  const questions =
+    params.run.campaignType === 'career' ? CAREER_DECISION_QUESTIONS : DECISION_QUESTIONS;
 
   let lastError: unknown;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -378,7 +483,7 @@ export async function evaluateTurnWithDecisions(params: EvaluateTurnInput): Prom
         client.decisions.create({
           model: config.models.decision,
           input: contextInput,
-          questions: DECISION_QUESTIONS,
+          questions,
         }),
         DECISION_TIMEOUT_MS
       );

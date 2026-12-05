@@ -34,9 +34,12 @@ function signPayload(encodedPayload: string): string {
   return toBase64Url(hmac.digest());
 }
 
-export function createSessionToken(runId: string): { token: string; sessionId: string } {
+export function createSessionToken(
+  runId: string,
+  existingSessionId?: string
+): { token: string; sessionId: string } {
   const now = Date.now();
-  const sessionId = `sess_${crypto.randomUUID()}`;
+  const sessionId = existingSessionId || `sess_${crypto.randomUUID()}`;
   const claims: SessionClaims = {
     sessionId,
     runId,

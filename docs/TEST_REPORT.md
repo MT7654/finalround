@@ -51,3 +51,19 @@
 
 ## 5. Deployed Cloud Run Verification
 *(Updated after live Cloud Run deployment completes — see `docs/DEPLOYMENT.md`.)*
+
+
+---
+
+## Revision 5 — Career Mode (`CM-T01`–`CM-T14`), Blender 5.2 Character Overhaul & Persona 5 HUD Verification
+
+- **Deployed Cloud Run Revision:** `final-round-00005-knh` (`https://final-round-978251696100.asia-southeast1.run.app`)
+- **Timestamp:** 2026-12-05 ~13:11 SGT
+
+| Suite | Scope | Result | Measured Highlights |
+| :--- | :--- | :---: | :--- |
+| `npm run test:unit` | Scoring, Reducer, Career Zod/Sanitizer/Feasibility (`14` tests) | **14/14 PASS** | 100% deterministic pass in 2.69s |
+| `tests/integration/api-e2e.test.ts` | Baseline Quick Play (`CM-T01`), `/readyz`, session security, WS + Decisions + Interactions debrief | **3/3 PASS** | 20.5s against Cloud Run Revision 5 |
+| `tests/integration/career-e2e.test.ts` | `CM-T02`, `CM-T03` (UX Designer vs. Procurement Manager differentiation), `CM-T04`, `CM-T06`, `CM-T07`, `CM-T08`, `CM-T10` (prompt injection), `CM-T12` (session isolation & deletion), `CM-T14` (no APEX leakage) | **2/2 PASS** | Distinct opening questions & Hydra pillars verified; cross-session PATCH/DELETE rejected; injection blocked |
+| `tests/integration/virtual-voice-e2e.ts` | Live 16kHz PCM voice injection over `wss://` -> `gemini-3.8-live` + `gemini-decision-1` | **PASS (0 errors)** | `336,002 bytes` 24kHz PCM (`46ms` first chunk), `gemini-decision-1` (`538ms`, `source: "decisions"`), clean deduplicated transcripts, `liveStatusHistory: ["connecting", "listening", "speaking"]` |
+| Live Browser Visual Playthrough | Title, 3-step Career Setup, 3D Lobby (Blender `char_alex.glb`), Journal, Floor 20 (`char_deadline.glb`), Persona 5 HUD & portraits, Result Screen + Nervousness check-in | **PASS** | All 13 Blender GLBs & 6 portrait PNGs returned `200 OK`; 0 uncaught errors |
